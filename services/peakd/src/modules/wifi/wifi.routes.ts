@@ -1,0 +1,68 @@
+import {
+  WIFI_API, connectRequest, emptyRequest, operationParams, profileParams, profileRequest, radioRequest,
+} from '@peak-os/contracts';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { installLocalSession } from '../../auth/local-session.ts';
+import { createEventStreams } from '../../events/sse.ts';
+import { input } from '../../validation.ts';
+import type { WifiService } from './wifi.service.ts';
+
+export function registerWifiRoutes(
+  app: FastifyInstance, wifi: WifiService, requirePermission: ReturnType<typeof installLocalSession>,
+) {
+  const events = createEventStreams();
+  const read = requirePermission('wifi:read');
+  const write = requirePermission('wifi:manage');
+  app.addHook('preClose', async () => events.close());
+
+  function validateEmpty(request: FastifyRequest) {
+    input(emptyRequest, request.query);
+    input(emptyRequest, request.body ?? {});
+  }
+
+  app.get(WIFI_API + '/state', async (request) => {
+    await read(request);
+    validateEmpty(request);
+    return wifi.state();
+  });
+  app.get(WIFI_API + '/events', async (request, reply) => {
+    const expires = await read(request);
+    validateEmpty(request);
+    events.open(reply, (send) => wifi.subscribe((event) => send('wifi-state', event)), expires);
+  });
+  app.post(WIFI_API + '/scan', async (request, reply) => {
+    await write(request);
+    validateEmpty(request);
+    return reply.code(202).send(wifi.scan());
+  });
+  app.put(WIFI_API + '/radio', async (request) => {
+    await write(request);
+    input(emptyRequest, request.query);
+    return wifi.setEnabled(input(radioRequest, request.body).enabled);
+  });
+  app.post(WIFI_API + '/connect', async (request, reply) => {
+    await write(request);
+    input(emptyRequest, request.query);
+    return reply.code(202).send(wifi.connect(input(connectRequest, request.body)));
+  });
+  app.delete(WIFI_API + '/operations/:id', async (request) => {
+    await write(request);
+    validateEmpty(request);
+    return wifi.cancel(input(operationParams, request.params).id);
+  });
+  app.post(WIFI_API + '/disconnect', async (request) => {
+    await write(request);
+    validateEmpty(request);
+    return wifi.disconnect();
+  });
+  app.patch(WIFI_API + '/profiles/:uuid', async (request) => {
+    await write(request);
+    input(emptyRequest, request.query);
+    return wifi.updateProfile(input(profileParams, request.params).uuid, input(profileRequest, request.body));
+  });
+  app.delete(WIFI_API + '/profiles/:uuid', async (request) => {
+    await write(request);
+    validateEmpty(request);
+    return wifi.forget(input(profileParams, request.params).uuid);
+  });
+}

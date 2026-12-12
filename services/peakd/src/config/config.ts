@@ -1,0 +1,27 @@
+import { scenarioNames, type Scenario } from '../modules/wifi/providers/mock.scenarios.ts';
+
+export const HOST = '127.0.0.1';
+export const PORT = 3800;
+export const DEV_PORT = 5173;
+
+export function loadConfig(env: NodeJS.ProcessEnv) {
+  const development = env.PEAK_MODE === 'development';
+  if (env.PEAK_MODE && !development) throw new Error('Unsupported PEAK_MODE.');
+  if (env.PEAK_WIFI_PROVIDER && env.PEAK_WIFI_PROVIDER !== 'mock') {
+    throw new Error('Only the mock Wi-Fi provider is available.');
+  }
+  if (!development && (env.PEAK_WIFI_SCENARIO || env.PEAK_WIFI_DETERMINISTIC)) {
+    throw new Error('Mock scenario overrides are available in development only.');
+  }
+  const scenario = env.PEAK_WIFI_SCENARIO ?? 'demo';
+  if (!scenarioNames.some((name) => name === scenario)) throw new Error('Unknown mock Wi-Fi scenario.');
+
+  return {
+    development,
+    origins: [
+      `http://${HOST}:${PORT}`, `http://localhost:${PORT}`,
+      ...(development ? [`http://${HOST}:${DEV_PORT}`, `http://localhost:${DEV_PORT}`] : []),
+    ],
+    mock: { scenario: scenario as Scenario, backgroundMs: env.PEAK_WIFI_DETERMINISTIC === '1' ? 0 : 14000 },
+  };
+}

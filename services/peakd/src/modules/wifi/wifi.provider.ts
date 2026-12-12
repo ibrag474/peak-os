@@ -1,0 +1,14 @@
+import type { ConnectRequest, OperationResponse, ProfileRequest, WifiState } from '@peak-os/contracts';
+
+export interface WifiProvider {
+  getState(): WifiState;
+  setEnabled(enabled: boolean): WifiState;
+  scan(): OperationResponse;
+  connect(request: ConnectRequest): OperationResponse;
+  cancel(id: string): WifiState;
+  disconnect(): WifiState;
+  forget(uuid: string): WifiState;
+  updateProfile(uuid: string, patch: ProfileRequest): WifiState;
+  subscribe(listener: (state: WifiState) => void): () => void;
+  close(): void;
+}
