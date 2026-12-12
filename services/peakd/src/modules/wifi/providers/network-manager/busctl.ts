@@ -12,7 +12,7 @@ const dictionary = z.record(z.string(), variant);
 const objectPath = z.string().regex(/^\/org\/freedesktop\/NetworkManager(?:\/[A-Za-z0-9_]+)+$/);
 const validPath = (
   value: string,
-  collection: 'Devices' | 'AccessPoint' | 'IP4Config' | 'IP6Config',
+  collection: 'Devices' | 'AccessPoint' | 'IP4Config' | 'IP6Config' | 'ActiveConnection',
 ) => new RegExp(`^${path}/${collection}/[0-9]+$`).test(value);
 
 export type Properties = z.infer<typeof dictionary>;
@@ -115,6 +115,8 @@ export const networkManagerBus = {
       `${manager}.IP${version}Config`,
       signal,
     ),
+  active: (object: string, signal: AbortSignal) =>
+    readProperties(checkedPath(object, 'ActiveConnection'), manager + '.Connection.Active', signal),
   async devices(signal: AbortSignal) {
     return z
       .array(objectPath)

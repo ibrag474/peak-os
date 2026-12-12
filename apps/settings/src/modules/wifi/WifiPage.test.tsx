@@ -21,6 +21,9 @@ vi.mock('../../services/wifi-api', () => ({
     setEnabled: vi.fn().mockResolvedValue(undefined),
     connect: vi.fn().mockResolvedValue({ operationId: '4bf591e3-627e-4d35-a35f-2ce25f2ee07e' }),
     disconnect: vi.fn().mockResolvedValue(undefined),
+    remember: vi.fn().mockResolvedValue(undefined),
+    updateProfile: vi.fn().mockResolvedValue(undefined),
+    forget: vi.fn().mockResolvedValue(undefined),
     cancel: vi.fn().mockResolvedValue(undefined),
     scan: vi.fn().mockResolvedValue({ operationId: '4bf591e3-627e-4d35-a35f-2ce25f2ee07e' }),
   },
@@ -39,6 +42,8 @@ const fixture: WifiState = {
   revision: 1,
   provider: 'mock',
   canManage: true,
+  canManageProfiles: true,
+  canRememberConnection: false,
   canConnect: true,
   canDisconnect: true,
   canScan: true,
@@ -106,6 +111,7 @@ describe('Wi-Fi settings', () => {
       ...fixture,
       provider: 'network-manager',
       canManage: false,
+      canManageProfiles: false,
       canConnect: false,
       canDisconnect: false,
     };
@@ -140,6 +146,7 @@ describe('Wi-Fi settings', () => {
       ...fixture,
       provider: 'network-manager',
       canManage: false,
+      canManageProfiles: false,
       canConnect: true,
       canDisconnect: false,
     };
@@ -177,6 +184,53 @@ describe('Wi-Fi settings', () => {
     rerender(<WifiPage query="" />);
     await user.click(screen.getByRole('button', { name: 'Disconnect' }));
     expect(wifiApi.disconnect).toHaveBeenCalledOnce();
+  });
+
+  it('remembers an active temporary network and reconnects using a saved profile', async () => {
+    const id = 'c2dcdb18-54e5-436b-9352-19f748422083';
+    const saved = {
+      uuid: id,
+      networkId: network.id,
+      ssid: network.ssid,
+      security: network.security,
+      autoConnect: false,
+    };
+    const live: WifiState = {
+      ...fixture,
+      provider: 'network-manager',
+      canManage: false,
+      canManageProfiles: true,
+      canRememberConnection: true,
+      connection: {
+        network,
+        profileId: null,
+        connectivity: 'unknown',
+        ipAddress: null,
+        macAddress: null,
+      },
+    };
+    stream.status = 'online';
+    stream.state = live;
+    const { rerender } = render(<WifiPage query="" />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Details for Cedar House' }));
+    await user.click(screen.getByRole('button', { name: 'Remember network' }));
+    expect(wifiApi.remember).toHaveBeenCalledWith(network.id);
+    stream.state = { ...live, canRememberConnection: false, connection: null, profiles: [saved] };
+    rerender(<WifiPage query="" />);
+    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('button', { name: 'View Cedar House' }));
+    await user.click(screen.getByRole('switch', { name: 'Connect automatically' }));
+    expect(wifiApi.updateProfile).toHaveBeenCalledWith(id, { autoConnect: true });
+    await user.click(screen.getByRole('button', { name: 'Connect' }));
+    expect(screen.queryByLabelText('Wi-Fi password')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Connect' }));
+    expect(wifiApi.connect).toHaveBeenCalledWith({
+      networkId: network.id,
+      profileId: id,
+      password: undefined,
+      autoConnect: false,
+    });
   });
 
   it('shows radio, scanning, and adapter states', () => {

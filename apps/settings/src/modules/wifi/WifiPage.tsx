@@ -29,6 +29,7 @@ type Selection = {
   ssid: string;
   security: Network['security'];
   kind: 'details' | 'join';
+  profileId?: string;
 };
 type JoinAttempt = { id: string; instanceId: string };
 
@@ -53,6 +54,9 @@ export function WifiPage({ query }: { query: string }) {
   const scanning = state?.scan.status === 'scanning';
   const online = status === 'online';
   const canManage = Boolean(online && state?.providerAvailable && state.canManage);
+  const canManageProfiles = Boolean(
+    online && state?.providerAvailable && state.canManageProfiles && !connecting && !scanning,
+  );
   const canScan = Boolean(online && state?.providerAvailable && state.canScan);
   const scanResult = state?.recentOperations.find(({ id }) => id === scanAttempt)?.result;
   const live = state?.provider === 'network-manager';
@@ -73,25 +77,29 @@ export function WifiPage({ query }: { query: string }) {
     (!live || !scanning),
   );
   const runtime = live
-    ? state?.canConnect
-      ? 'Live Wi-Fi · Temporary connections'
-      : 'Live Wi-Fi · Scan only'
+    ? state?.canManageProfiles
+      ? 'Live Wi-Fi · Saved networks'
+      : state?.canConnect
+        ? 'Live Wi-Fi · Temporary connections'
+        : 'Live Wi-Fi · Scan only'
     : 'Simulated Wi-Fi';
+  const selectedConnection =
+    connection?.network.id === selection?.networkId &&
+    (!selection?.profileId || selection.profileId === connection?.profileId)
+      ? (connection ?? undefined)
+      : undefined;
   const selectedNetwork = state?.networks.find(({ id }) => id === selection?.networkId);
   const selectedProfile = state?.profiles.find(
-    ({ networkId }) => networkId === selection?.networkId,
+    ({ uuid }) => uuid === (selection?.profileId ?? selectedConnection?.profileId),
   );
-  const selectedConnection =
-    connection?.network.id === selection?.networkId ? (connection ?? undefined) : undefined;
   const term = query.trim().toLocaleLowerCase();
   const categoryMatch =
     !term ||
     ['wifi', 'wi-fi', 'wireless', 'network', 'networks'].some((name) => name.includes(term));
   const matches = (name: string) => categoryMatch || name.toLocaleLowerCase().includes(term);
   const known =
-    state?.profiles.filter(
-      ({ networkId, ssid }) => networkId !== connection?.network.id && matches(ssid),
-    ) ?? [];
+    state?.profiles.filter(({ uuid, ssid }) => uuid !== connection?.profileId && matches(ssid)) ??
+    [];
   const available =
     state?.networks.filter(
       ({ id, ssid }) =>
@@ -132,10 +140,20 @@ export function WifiPage({ query }: { query: string }) {
     }
   }
 
-  function show(network: Pick<Network, 'id' | 'ssid' | 'security'>, kind: Selection['kind']) {
+  function show(
+    network: Pick<Network, 'id' | 'ssid' | 'security'>,
+    kind: Selection['kind'],
+    profileId?: string,
+  ) {
     setDialogError(undefined);
     setAttempt(undefined);
-    select({ networkId: network.id, ssid: network.ssid, security: network.security, kind });
+    select({
+      networkId: network.id,
+      ssid: network.ssid,
+      security: network.security,
+      kind,
+      profileId,
+    });
   }
 
   function closeJoin() {
@@ -175,6 +193,25 @@ export function WifiPage({ query }: { query: string }) {
           : live
             ? 'Use your operating system to turn on Wi-Fi.'
             : 'Turn on Wi-Fi to discover nearby networks.';
+
+  const knownNetworks = known.length > 0 && (
+    <SettingsGroup title="Known networks">
+      {known.map((profile) => (
+        <NetworkRow
+          key={profile.uuid}
+          profile={profile}
+          network={state?.networks.find(({ id }) => id === profile.networkId)}
+          onDetails={() =>
+            show(
+              { id: profile.networkId, ssid: profile.ssid, security: profile.security },
+              'details',
+              profile.uuid,
+            )
+          }
+        />
+      ))}
+    </SettingsGroup>
+  );
 
   return (
     <div className={styles.page}>
@@ -242,6 +279,7 @@ export function WifiPage({ query }: { query: string }) {
             </SettingsRow>
           </SettingsGroup>
 
+          {(!state.enabled || state.adapter !== 'available') && knownNetworks}
           {state.adapter !== 'available' ? (
             <div className={styles.notice} role="status">
               <CircleAlert size={20} aria-hidden="true" />
@@ -317,23 +355,7 @@ export function WifiPage({ query }: { query: string }) {
                 </SettingsGroup>
               )}
 
-              {known.length > 0 && (
-                <SettingsGroup title="Known networks">
-                  {known.map((profile) => (
-                    <NetworkRow
-                      key={profile.uuid}
-                      profile={profile}
-                      network={state.networks.find(({ id }) => id === profile.networkId)}
-                      onDetails={() =>
-                        show(
-                          { id: profile.networkId, ssid: profile.ssid, security: profile.security },
-                          'details',
-                        )
-                      }
-                    />
-                  ))}
-                </SettingsGroup>
-              )}
+              {knownNetworks}
 
               <span className={styles.screenReader} role="status">
                 {scanning ? 'Scanning for Wi-Fi networks.' : ''}
@@ -401,7 +423,8 @@ export function WifiPage({ query }: { query: string }) {
             }
           }
           profile={selectedProfile}
-          temporary={live}
+          temporary={live && !selection.profileId}
+          savedLive={live && !!selection.profileId}
           busy={busy}
           pending={Boolean(online && joinOperation)}
           result={result}
@@ -416,7 +439,13 @@ export function WifiPage({ query }: { query: string }) {
             }
             setAttempt(undefined);
             void run(
-              () => wifiApi.connect({ networkId: selection.networkId, password, autoConnect }),
+              () =>
+                wifiApi.connect({
+                  networkId: selection.networkId,
+                  password,
+                  autoConnect,
+                  ...(selection.profileId ? { profileId: selection.profileId } : {}),
+                }),
               'dialog',
               ({ operationId }) => setAttempt({ id: operationId, instanceId: state.instanceId }),
             );
@@ -431,7 +460,7 @@ export function WifiPage({ query }: { query: string }) {
           profile={selectedProfile}
           connection={selectedConnection}
           canConnect={canConnect}
-          canManage={canManage}
+          canManage={canManageProfiles}
           showConnect={Boolean(state?.canConnect)}
           showDisconnect={Boolean(state?.canDisconnect)}
           canDisconnect={canDisconnect}
@@ -439,11 +468,18 @@ export function WifiPage({ query }: { query: string }) {
           error={dialogError}
           onClose={() => select(undefined)}
           onJoin={() => {
-            if (selectedNetwork) show(selectedNetwork, 'join');
+            if (selectedNetwork) show(selectedNetwork, 'join', selectedProfile?.uuid);
           }}
           onDisconnect={() => {
             void run(wifiApi.disconnect, 'dialog');
           }}
+          onRemember={
+            selectedConnection && state?.canRememberConnection
+              ? () => {
+                  void run(() => wifiApi.remember(selection.networkId), 'dialog');
+                }
+              : undefined
+          }
           onForget={() => {
             if (selectedProfile)
               void run(

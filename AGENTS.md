@@ -39,10 +39,11 @@ must work offline.
 - Use `npm install` and `npm run dev` for the mock stack. Use `npm run build`
   and `npm run start` for the compiled mock stack. Run `npm run dev:system`
   from a Linux terminal for authenticated NetworkManager scanning. Add
-  `-- --connect` for explicitly enabled temporary connections.
+  `-- --connect` for temporary connections or `-- --profiles` for private saved networks.
 - Run relevant `npm run typecheck`, `npm run lint`, `npm run test`, and
   `npm run test:e2e` checks before finishing. Run `npm run format` as needed.
-  Keep tests deterministic and independent of real hardware.
+  Keep tests deterministic and independent of real hardware. Run both Python
+  helper suites under `services/peakd/tests` after changing the D-Bus helpers.
 - Update the semantic HTML documentation for features, architecture, and API
   changes. Use relative links, local assets, and static navigation that works
   from the filesystem without JavaScript. Keep the README short.
@@ -65,6 +66,7 @@ is available.
 0.1 establishes the monorepo, daemon, Settings layout, and offline Help.
 0.2 implements simulated Wi-Fi. 0.3 adds live NetworkManager discovery and
 scanning through narrow system D-Bus calls. 0.4 adds temporary open and
-Personal Wi-Fi connections with a separate live permission. Keep real saved
-profiles and radio configuration outside these developer modes.
+Personal Wi-Fi connections with a separate live permission. 0.5 adds an opt-in
+scope for private saved profiles with NetworkManager-owned credentials.
+Keep real radio changes outside these developer modes.
 See `docs/roadmap.html` for later milestones.

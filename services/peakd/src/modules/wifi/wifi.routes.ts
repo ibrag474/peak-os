@@ -6,6 +6,7 @@ import {
   profileParams,
   profileRequest,
   radioRequest,
+  rememberRequest,
 } from '@peak-os/contracts';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { installLocalSession } from '../../auth/local-session.ts';
@@ -23,6 +24,7 @@ export function registerWifiRoutes(
   const scan = requirePermission('wifi:scan');
   const write = requirePermission('wifi:manage');
   const join = requirePermission('wifi:connect');
+  const profiles = requirePermission('wifi:profiles');
   app.addHook('preClose', async () => events.close());
 
   function validateEmpty(request: FastifyRequest) {
@@ -65,8 +67,13 @@ export function registerWifiRoutes(
     validateEmpty(request);
     return wifi.disconnect();
   });
+  app.post(WIFI_API + '/profiles', async (request) => {
+    await profiles(request);
+    input(emptyRequest, request.query);
+    return wifi.remember(input(rememberRequest, request.body).networkId);
+  });
   app.patch(WIFI_API + '/profiles/:uuid', async (request) => {
-    await write(request);
+    await profiles(request);
     input(emptyRequest, request.query);
     return wifi.updateProfile(
       input(profileParams, request.params).uuid,
@@ -74,7 +81,7 @@ export function registerWifiRoutes(
     );
   });
   app.delete(WIFI_API + '/profiles/:uuid', async (request) => {
-    await write(request);
+    await profiles(request);
     validateEmpty(request);
     return wifi.forget(input(profileParams, request.params).uuid);
   });

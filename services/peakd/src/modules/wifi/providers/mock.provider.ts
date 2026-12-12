@@ -56,6 +56,8 @@ class MockWifiProvider implements WifiProvider {
       revision: 0,
       provider: this.kind,
       canManage: true,
+      canManageProfiles: true,
+      canRememberConnection: false,
       canConnect: true,
       canDisconnect: true,
       canScan: true,
@@ -246,6 +248,13 @@ class MockWifiProvider implements WifiProvider {
   }
 
   connect(request: ConnectRequest): OperationResponse {
+    if (
+      request.profileId &&
+      !this.state.profiles.some(
+        ({ uuid, networkId }) => uuid === request.profileId && networkId === request.networkId,
+      )
+    )
+      throw new ApiError('PROFILE_NOT_FOUND', 404);
     this.requireEnabled();
     if (this.state.operations.some(({ kind }) => kind === 'connect'))
       throw new ApiError('CONFLICT', 409);

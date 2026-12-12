@@ -6,6 +6,7 @@ import {
   checkActivationHelper,
 } from './modules/wifi/providers/network-manager/activation.ts';
 import { MockWifiProvider } from './modules/wifi/providers/mock.provider.ts';
+import { networkManagerProfiles } from './modules/wifi/providers/network-manager/profiles.ts';
 import { NetworkManagerProvider } from './modules/wifi/providers/network-manager/network-manager.provider.ts';
 
 try {
@@ -19,6 +20,7 @@ try {
   const provider = config.live
     ? await NetworkManagerProvider.start(undefined, {
         activate: config.liveConnect ? activate : undefined,
+        profiles: config.liveProfiles ? networkManagerProfiles : undefined,
       })
     : new MockWifiProvider(config.mock);
   const app = createApp({
@@ -36,7 +38,7 @@ try {
     await app.listen({ host: HOST, port: PORT });
     if (livePassword) {
       process.stderr.write(
-        `Live Wi-Fi (${config.liveConnect ? 'temporary connections' : 'scan only'}) at http://${HOST}:${PORT}/\nUsername: peak\nSession password: ${livePassword}\n`,
+        `Live Wi-Fi (${config.liveProfiles ? 'saved networks' : config.liveConnect ? 'temporary connections' : 'scan only'}) at http://${HOST}:${PORT}/\nUsername: peak\nSession password: ${livePassword}\n`,
       );
     } else app.log.info('Peak OS is running with simulated Wi-Fi hardware.');
   } catch (error) {

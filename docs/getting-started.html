@@ -116,6 +116,31 @@ npm run start</code></pre>
           peakd also ends temporary connections it created. If authorization is denied, use your
           active, unprivileged desktop session and check its existing NetworkManager permissions.
         </p>
+        <h2>Manage saved Wi-Fi networks</h2>
+        <p>
+          Use the live connection prerequisites above and NetworkManager 1.44 or later. Start from
+          an unprivileged Linux desktop terminal and sign in with the new terminal credential.
+        </p>
+        <pre><code>npm run dev:system -- --profiles</code></pre>
+        <ol>
+          <li>Join a test network. Open <strong>Details</strong> under Current network.</li>
+          <li>
+            Choose <strong>Remember network</strong> to save the profile. Automatic connection
+            starts off.
+          </li>
+          <li>
+            Disconnect and find the profile under <strong>Known networks</strong>. Open its details
+            to reconnect or set <strong>Connect automatically</strong>.
+          </li>
+          <li>
+            Restart peakd to check that the profile persists. Use
+            <strong>Forget network</strong> and confirm to remove your test profile.
+          </li>
+        </ol>
+        <p>
+          Known networks includes supported private profiles owned only by the launching Linux user.
+          NetworkManager makes the final authorization decision for saved profile changes.
+        </p>
         <h2>Work offline</h2>
         <p>
           Once dependencies are installed and the app is built, Settings and the simulated service

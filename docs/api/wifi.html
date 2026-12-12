@@ -64,9 +64,10 @@
         <p>
           Live mode requires the local terminal credential before issuing a cookie. Live sessions
           can read state, subscribe to events, and start scans. Connect, cancel, and disconnect
-          require <code>wifi:connect</code> from the simulator or the opt-in live connection
-          runtime. Live disconnect applies to a Peak OS temporary connection. Radio and profile
-          changes require <code>wifi:manage</code>, available in the simulator.
+          require <code>wifi:connect</code> from the simulator or either opt-in live connection
+          mode. Saved-network writes require <code>wifi:profiles</code>. The simulator and
+          saved-network mode grant this scope. Radio changes require <code>wifi:manage</code>,
+          available in the simulator.
         </p>
         <table>
           <thead>
@@ -101,8 +102,9 @@
               <td><code>POST /connect</code></td>
               <td>
                 String <code>networkId</code>, optional 1–128 character <code>password</code> and
-                boolean <code>autoConnect</code>. In live mode omit <code>autoConnect</code> or pass
-                <code>false</code>.
+                boolean <code>autoConnect</code>. For live temporary connections omit
+                <code>autoConnect</code> or pass <code>false</code>. To use a saved profile, pass
+                its <code>profileId</code> UUID and omit the password.
               </td>
               <td>202 operation ID</td>
             </tr>
@@ -114,6 +116,14 @@
             <tr>
               <td><code>POST /disconnect</code></td>
               <td>Empty</td>
+              <td>200 snapshot</td>
+            </tr>
+            <tr>
+              <td><code>POST /profiles</code></td>
+              <td>
+                String <code>networkId</code> for the current temporary connection in saved-network
+                mode
+              </td>
               <td>200 snapshot</td>
             </tr>
             <tr>
@@ -144,6 +154,8 @@
   "revision": 8,
   "provider": "mock",
   "canManage": true,
+  "canManageProfiles": true,
+  "canRememberConnection": false,
   "canConnect": true,
   "canDisconnect": true,
   "canScan": true,
@@ -163,13 +175,14 @@
           <code>networkId</code>, and expose <code>autoConnect</code>. Connections include a
           network, profile UUID, IP and MAC addresses, and <code>connectivity</code> of
           <code>internet</code>, <code>limited</code>, <code>captive</code>, or
-          <code>unknown</code>. Address fields can be null when unavailable. The live provider uses
-          a null profile UUID and exposes an empty profiles list. Use <code>canScan</code>,
-          <code>canConnect</code>, <code>canDisconnect</code>, and <code>canManage</code> to
-          identify available actions, and <code>providerAvailable</code> to distinguish live data
-          from the most recent available snapshot. Adapter values are <code>available</code>,
-          <code>missing</code>, and <code>blocked</code>. Definitions live in
-          <code>packages/contracts/src/index.ts</code>.
+          <code>unknown</code>. Address fields can be null when unavailable. Saved-network mode
+          lists eligible private profiles and can associate the active connection with its UUID.
+          <code>canManageProfiles</code> indicates permission to manage profiles, and
+          <code>canRememberConnection</code> applies to the eligible temporary connection. Use the
+          other capability flags to determine which controls to show.
+          <code>providerAvailable</code> distinguishes live data from the most recent snapshot.
+          Adapter values are <code>available</code>, <code>missing</code>, and <code>blocked</code>.
+          Definitions live in <code>packages/contracts/src/index.ts</code>.
         </p>
         <h2>Events and asynchronous work</h2>
         <pre><code>event: wifi-state
@@ -198,8 +211,8 @@ data: {"instanceId":"4bf591e3-627e-4d35-a35f-2ce25f2ee07e","revision":9}
             400 with <code>INVALID_WIFI_PASSWORD</code>.
           </li>
           <li>
-            <strong>401 or 403</strong> <code>UNAUTHORIZED</code>, <code>FORBIDDEN</code>, or
-            <code>READ_ONLY</code>.
+            <strong>401 or 403</strong> <code>UNAUTHORIZED</code>, <code>FORBIDDEN</code>,
+            <code>READ_ONLY</code>, or <code>PROFILE_DENIED</code>.
           </li>
           <li>
             <strong>404</strong> <code>NETWORK_NOT_FOUND</code>, <code>PROFILE_NOT_FOUND</code>,
@@ -207,7 +220,8 @@ data: {"instanceId":"4bf591e3-627e-4d35-a35f-2ce25f2ee07e","revision":9}
           </li>
           <li>
             <strong>409</strong> <code>CONFLICT</code>, <code>RADIO_DISABLED</code>,
-            <code>ADAPTER_UNAVAILABLE</code>, or <code>HARDWARE_BLOCKED</code>.
+            <code>ADAPTER_UNAVAILABLE</code>, <code>HARDWARE_BLOCKED</code>, or
+            <code>PROFILE_CHANGED</code>.
           </li>
           <li>
             <strong>422</strong> <code>UNSUPPORTED_SECURITY</code>. <strong>500</strong>
@@ -220,7 +234,7 @@ data: {"instanceId":"4bf591e3-627e-4d35-a35f-2ce25f2ee07e","revision":9}
             <code>CONNECTION_FAILED</code>, <code>CONNECTION_TIMEOUT</code>,
             <code>SCAN_DENIED</code>, <code>SCAN_FAILED</code>, or <code>SCAN_TIMEOUT</code>. A
             provider outage uses <code>PROVIDER_UNAVAILABLE</code> as an operation result or HTTP
-            503.
+            503. <code>PROFILE_FAILED</code> is HTTP 503 for a profile operation failure.
           </li>
         </ul>
       </main>

@@ -74,9 +74,10 @@
             keep remote websites from embedding or reading local system responses.
           </li>
           <li>
-            Simulated Settings receives read, scan, connect, and manage permissions. A live Settings
-            session receives <code>wifi:read</code> and <code>wifi:scan</code>. Explicitly starting
-            connection mode adds <code>wifi:connect</code>.
+            Simulated Settings receives read, scan, connect, profile, and radio permissions. A live
+            Settings session receives <code>wifi:read</code> and <code>wifi:scan</code>. Explicit
+            connection mode adds <code>wifi:connect</code>. Saved-network mode also adds
+            <code>wifi:profiles</code>.
           </li>
         </ul>
         <h2>Credential handling</h2>
@@ -86,20 +87,25 @@
           generic validation messages, and excludes secrets from snapshots and events. The simulator
           validates against fictional fixtures. For live connections peakd passes the password to
           its helper over an anonymous pipe. The helper sends it directly to NetworkManager in a
-          volatile profile scoped to the launching Linux user. Peak OS stores no live Wi-Fi
-          passwords.
+          volatile profile scoped to the launching Linux user. Choosing Remember network promotes
+          the profile through NetworkManager. The helper uses <code>GetSettings</code>, which
+          excludes secrets. NetworkManager retains existing credentials when updating a saved
+          preference. Peak OS stores no live Wi-Fi passwords.
         </p>
         <h2>Live developer session</h2>
         <p>
           The interactive daemon creates a random credential for its lifetime and presents it on the
           local terminal. Firefox submits it through HTTP Basic authentication on loopback. The
-          same-origin bootstrap then creates a scoped session cookie. The live provider refuses
-          radio and profile changes in both modes. NetworkManager enforces its existing permissions
-          for
-          <code>RequestScan</code> and <code>AddAndActivateConnection2</code>. Peak OS uses the
-          unprivileged desktop user and requests no interactive Polkit authorization. A temporary
-          connection is bound to the helper's private D-Bus client, so cancelling, disconnecting, or
-          stopping peakd ends that activation.
+          same-origin bootstrap then creates a scoped session cookie. The live provider leaves radio
+          controls to the operating system. NetworkManager enforces its existing Polkit permissions
+          for Wi-Fi operations. Saved-network mode independently verifies exclusive ownership by the
+          desktop user and excludes system-wide and unsupported profiles. Version checks guard
+          profile edits against concurrent changes.
+        </p>
+        <p>
+          Temporary activations are bound to the helper's private D-Bus client. Cancelling or
+          stopping peakd ends that activation. Remembering keeps the credentials in NetworkManager
+          after the helper exits. NetworkManager manages subsequent saved-profile activations.
         </p>
         <h2>Threat model and known limitations</h2>
         <p>

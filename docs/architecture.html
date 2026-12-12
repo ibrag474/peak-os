@@ -170,6 +170,14 @@
           removes the volatile profile on disconnect.
         </p>
         <p>
+          Saved-network mode lists the launching user's persistent private profiles using
+          <code>ListConnections</code> and <code>GetSettings</code>. Settings sees only sanitized
+          summaries and UUIDs. The helper resolves UUIDs again before writes, checks ownership, and
+          passes a version guard to <code>Update2</code>. NetworkManager keeps credentials and
+          auto-connect policy. It activates existing profiles by UUID without passing their
+          passwords through peakd.
+        </p>
+        <p>
           Debian packaging will define the systemd service and unprivileged user. Packaged
           persistent configuration requires production session identity, application permissions,
           and scoped Polkit authorization.

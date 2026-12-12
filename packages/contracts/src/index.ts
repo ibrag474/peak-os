@@ -12,6 +12,9 @@ export const errorCode = z.enum([
   'NOT_FOUND',
   'NETWORK_NOT_FOUND',
   'PROFILE_NOT_FOUND',
+  'PROFILE_DENIED',
+  'PROFILE_FAILED',
+  'PROFILE_CHANGED',
   'OPERATION_NOT_FOUND',
   'CONFLICT',
   'RADIO_DISABLED',
@@ -94,6 +97,8 @@ export const wifiState = z.strictObject({
   revision: z.number().int().nonnegative(),
   provider: z.enum(['mock', 'network-manager']),
   canManage: z.boolean(),
+  canManageProfiles: z.boolean(),
+  canRememberConnection: z.boolean(),
   canConnect: z.boolean(),
   canDisconnect: z.boolean(),
   canScan: z.boolean(),
@@ -118,10 +123,12 @@ export type WifiEvent = z.infer<typeof wifiEvent>;
 export const radioRequest = z.strictObject({ enabled: z.boolean() });
 export const connectRequest = z.strictObject({
   networkId,
+  profileId: profileId.optional(),
   password: z.string().min(1).max(128).optional(),
   autoConnect: z.boolean().optional(),
 });
 export type ConnectRequest = z.infer<typeof connectRequest>;
+export const rememberRequest = z.strictObject({ networkId });
 export const profileRequest = z.strictObject({ autoConnect: z.boolean() });
 export type ProfileRequest = z.infer<typeof profileRequest>;
 export const profileParams = z.strictObject({ uuid: profileId });
@@ -146,7 +153,10 @@ export const errorMessages: Record<ErrorCode, string> = {
   FORBIDDEN: 'This request is not allowed.',
   NOT_FOUND: 'This resource could not be found.',
   NETWORK_NOT_FOUND: 'This network is no longer in range.',
-  PROFILE_NOT_FOUND: 'This saved network was removed.',
+  PROFILE_NOT_FOUND: 'This saved network is no longer available.',
+  PROFILE_DENIED: 'NetworkManager did not authorize this saved network change.',
+  PROFILE_FAILED: 'NetworkManager could not manage this saved network. Try again.',
+  PROFILE_CHANGED: 'The network profile or connection changed. Review Settings and try again.',
   OPERATION_NOT_FOUND: 'This operation has already ended.',
   CONFLICT: 'Another Wi-Fi operation is in progress.',
   RADIO_DISABLED: 'Turn on Wi-Fi to continue.',

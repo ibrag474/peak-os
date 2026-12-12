@@ -2,11 +2,15 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const args = process.argv.slice(2);
-if (args.length > 1 || (args.length === 1 && args[0] !== '--connect')) {
-  console.error('Usage: npm run dev:system -- [--connect]');
+const modes = new Map([
+  ['--connect', 'system-connect'],
+  ['--profiles', 'system-profiles'],
+]);
+if (args.length > 1 || (args.length === 1 && !modes.has(args[0]))) {
+  console.error('Usage: npm run dev:system -- [--connect | --profiles]');
   process.exit(1);
 }
-const mode = args[0] === '--connect' ? 'system-connect' : 'system';
+const mode = modes.get(args[0]) ?? 'system';
 const server = spawn(process.execPath, ['services/peakd/dist/server.js'], {
   cwd: fileURLToPath(new URL('..', import.meta.url)),
   env: { ...process.env, PEAK_MODE: mode, PEAK_WIFI_PROVIDER: 'network-manager' },

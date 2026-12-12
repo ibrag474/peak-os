@@ -6,6 +6,8 @@ import type {
   ConnectRequest,
   ErrorCode,
   OperationResponse,
+  Profile,
+  ProfileRequest,
   Security,
   WifiState,
 } from '@peak-os/contracts';
@@ -15,11 +17,13 @@ import type { Activate, Activation } from './activation.ts';
 import { BusError, networkManagerBus, type NetworkManagerBus } from './busctl.ts';
 import {
   createDiscovery,
+  createNetworkIdentity,
   lastScanOf,
   type AccessPoint,
   type Discovery,
   type ScanTarget,
 } from './discovery.ts';
+import type { NetworkManagerProfiles, RawProfile } from './profiles.ts';
 
 type Options = {
   idleMs?: number;
@@ -27,11 +31,17 @@ type Options = {
   scanTimeoutMs?: number;
   connectTimeoutMs?: number;
   activate?: Activate;
+  profiles?: NetworkManagerProfiles;
 };
 type Pending = { operation: ActiveOperation; timeout: ReturnType<typeof setTimeout> };
 type ScanAttempt = Pending & { kind: 'scan'; target: ScanTarget; accepted: boolean };
-type JoinAttempt = Pending & { kind: 'connect'; activation: Activation; path?: string };
-type OwnedConnection = { path: string; activation: Activation };
+type JoinAttempt = Pending & {
+  kind: 'connect';
+  activation: Activation;
+  path?: string;
+  profileId?: string;
+};
+type OwnedConnection = { path: string; uuid: string; activation: Activation };
 
 function passwordFor(security: Security, password?: string): string | undefined {
   if (security === 'open' && password === undefined) return undefined;
@@ -55,6 +65,12 @@ export class NetworkManagerProvider implements WifiProvider {
   private pending?: ScanAttempt | JoinAttempt;
   private accessPoints = new Map<string, AccessPoint>();
   private owned?: OwnedConnection;
+  private active?: { uuid: string; device: string; active: string };
+  private changingProfile = false;
+  private mutationRevision = 0;
+  private refreshAgain = false;
+  private readonly profileStore?: NetworkManagerProfiles;
+  private readonly identify = createNetworkIdentity();
   private readonly releasing = new Set<Activation>();
   private timer?: ReturnType<typeof setTimeout>;
   private refreshing = false;
@@ -62,7 +78,7 @@ export class NetworkManagerProvider implements WifiProvider {
   private readonly controller = new AbortController();
   private readonly discover: ReturnType<typeof createDiscovery>;
   private readonly bus: NetworkManagerBus;
-  private readonly options: Required<Omit<Options, 'activate'>>;
+  private readonly options: Required<Omit<Options, 'activate' | 'profiles'>>;
   private readonly activate?: Activate;
 
   private constructor(bus: NetworkManagerBus, options: Options) {
@@ -75,12 +91,15 @@ export class NetworkManagerProvider implements WifiProvider {
       ...options,
     };
     this.activate = options.activate;
-    this.discover = createDiscovery(bus);
+    this.profileStore = options.profiles;
+    this.discover = createDiscovery(bus, this.identify, !!this.profileStore);
     this.state = {
       instanceId: randomUUID(),
       revision: 0,
       provider: this.kind,
       canManage: false,
+      canManageProfiles: !!this.profileStore,
+      canRememberConnection: false,
       canConnect: Boolean(this.activate),
       canDisconnect: false,
       canScan: false,
@@ -97,9 +116,11 @@ export class NetworkManagerProvider implements WifiProvider {
   }
 
   static async start(bus: NetworkManagerBus = networkManagerBus, options: Options = {}) {
+    if (options.profiles && !options.activate)
+      throw new Error('Saved Wi-Fi profiles require live connection support.');
     const provider = new NetworkManagerProvider(bus, options);
     try {
-      provider.apply(await provider.discover(AbortSignal.timeout(10000)));
+      await provider.observe(AbortSignal.timeout(10000));
       provider.schedule();
       return provider;
     } catch {
@@ -124,11 +145,68 @@ export class NetworkManagerProvider implements WifiProvider {
     for (const listener of this.subscribers) listener(snapshot);
   }
 
-  private apply(discovery: Discovery, observing?: ScanAttempt | JoinAttempt) {
+  private async observe(signal: AbortSignal, observing?: ScanAttempt | JoinAttempt) {
+    if (this.changingProfile) return;
+    const revision = this.mutationRevision;
+    const [discovery, profiles] = await Promise.all([
+      this.discover(signal),
+      this.profileStore?.list(signal) ?? [],
+    ]);
+    signal.throwIfAborted();
+    if (revision === this.mutationRevision && !this.changingProfile) {
+      this.apply(discovery, profiles, observing);
+    }
+  }
+
+  private apply(
+    discovery: Discovery,
+    rawProfiles: RawProfile[],
+    observing?: ScanAttempt | JoinAttempt,
+  ) {
     const target = discovery.target;
     const previous = this.target;
     this.target = target;
     this.accessPoints = discovery.accessPoints ?? new Map();
+    const profiles = rawProfiles
+      .map(({ uuid, ssid, security, autoConnect }) => {
+        const identity = this.identify(ssid, security);
+        return { uuid, networkId: identity.id, ssid: identity.ssid, security, autoConnect };
+      })
+      .sort((a, b) => a.ssid.localeCompare(b.ssid) || a.uuid.localeCompare(b.uuid));
+    const { activePath, activeUuid, devicePath } = discovery;
+    this.active =
+      activePath && activeUuid && devicePath
+        ? { uuid: activeUuid, device: devicePath, active: activePath }
+        : undefined;
+    const activeProfile = profiles.find(({ uuid }) => uuid === activeUuid);
+    const joined =
+      observing?.kind === 'connect' &&
+      this.pending === observing &&
+      observing.path &&
+      activePath === observing.path &&
+      discovery.connection &&
+      (observing.profileId
+        ? activeProfile?.uuid === observing.profileId
+        : discovery.connection.network.id === observing.operation.networkId &&
+          (!this.profileStore || activeUuid === observing.operation.id));
+    if (joined) {
+      if (this.owned) this.release(this.owned.activation);
+      if (observing.profileId) {
+        this.owned = undefined;
+        observing.activation.stop(true);
+      } else {
+        this.owned = {
+          path: activePath,
+          uuid: observing.operation.id,
+          activation: observing.activation,
+        };
+      }
+    }
+    const ownsActivation = Boolean(
+      this.owned &&
+      activePath === this.owned.path &&
+      (!this.profileStore || this.owned.uuid === activeUuid),
+    );
 
     let lastCompletedAt = this.state.scan.lastCompletedAt;
     if (target?.path !== previous?.path) lastCompletedAt = null;
@@ -140,9 +218,20 @@ export class NetworkManagerProvider implements WifiProvider {
       adapter: discovery.adapter,
       enabled: discovery.enabled,
       networks: discovery.networks,
-      connection: discovery.connection,
+      connection: discovery.connection
+        ? { ...discovery.connection, profileId: activeProfile?.uuid ?? null }
+        : null,
+      profiles,
+      canRememberConnection: Boolean(
+        this.profileStore &&
+        ownsActivation &&
+        this.active &&
+        !activeProfile &&
+        discovery.connection &&
+        !profiles.some(({ networkId }) => networkId === discovery.connection?.network.id),
+      ),
       canScan: Boolean(target),
-      canDisconnect: Boolean(this.owned && discovery.activePath === this.owned.path),
+      canDisconnect: Boolean(ownsActivation || activeProfile),
       providerAvailable: true,
       scan: { ...this.state.scan, lastCompletedAt },
     };
@@ -161,16 +250,8 @@ export class NetworkManagerProvider implements WifiProvider {
         return;
       }
     }
-    if (
-      observing?.kind === 'connect' &&
-      this.pending === observing &&
-      observing.path &&
-      discovery.activePath === observing.path &&
-      discovery.connection?.network.id === observing.operation.networkId
-    ) {
-      if (this.owned) this.release(this.owned.activation);
-      this.owned = { path: observing.path, activation: observing.activation };
-      this.complete({ status: 'success' }, { ...next, canDisconnect: true });
+    if (joined) {
+      this.complete({ status: 'success' }, next);
       return;
     }
     this.publish(next);
@@ -178,7 +259,11 @@ export class NetworkManagerProvider implements WifiProvider {
 
   private schedule(delay = this.pending ? this.options.scanPollMs : this.options.idleMs) {
     clearTimeout(this.timer);
-    if (this.refreshing || this.controller.signal.aborted) return;
+    if (this.controller.signal.aborted) return;
+    if (this.refreshing) {
+      this.refreshAgain ||= delay === 0;
+      return;
+    }
     this.timer = setTimeout(() => {
       void this.refresh();
     }, delay);
@@ -190,10 +275,10 @@ export class NetworkManagerProvider implements WifiProvider {
     const observing =
       this.pending?.kind === 'scan' && !this.pending.accepted ? undefined : this.pending;
     try {
-      const next = await this.discover(
+      await this.observe(
         AbortSignal.any([this.controller.signal, AbortSignal.timeout(10000)]),
+        observing,
       );
-      if (!this.controller.signal.aborted) this.apply(next, observing);
     } catch {
       if (this.controller.signal.aborted) return;
       this.target = undefined;
@@ -202,12 +287,15 @@ export class NetworkManagerProvider implements WifiProvider {
         providerAvailable: false,
         canScan: false,
         canDisconnect: false,
+        canRememberConnection: false,
       };
       if (this.pending) this.complete({ status: 'failed', code: 'PROVIDER_UNAVAILABLE' }, next);
       else this.publish(next);
     } finally {
       this.refreshing = false;
-      this.schedule();
+      const again = this.refreshAgain;
+      this.refreshAgain = false;
+      this.schedule(again ? 0 : undefined);
     }
   }
 
@@ -216,7 +304,13 @@ export class NetworkManagerProvider implements WifiProvider {
     if (this.state.adapter === 'blocked') throw new ApiError('HARDWARE_BLOCKED', 409);
     if (this.state.adapter === 'missing') throw new ApiError('ADAPTER_UNAVAILABLE', 409);
     if (!this.state.enabled) throw new ApiError('RADIO_DISABLED', 409);
-    if (this.pending || this.releasing.size) throw new ApiError('CONFLICT', 409);
+    this.requireIdle();
+  }
+
+  private requireIdle() {
+    if (this.pending || this.releasing.size || this.changingProfile) {
+      throw new ApiError('CONFLICT', 409);
+    }
   }
 
   scan(): OperationResponse {
@@ -282,10 +376,15 @@ export class NetworkManagerProvider implements WifiProvider {
     });
   }
 
-  connect({ networkId, password, autoConnect }: ConnectRequest): OperationResponse {
+  connect({ networkId, password, autoConnect, profileId }: ConnectRequest): OperationResponse {
     if (!this.activate) throw new ApiError('READ_ONLY', 403);
     this.requireReady();
     if (autoConnect === true) throw new ApiError('READ_ONLY', 403);
+    if (profileId) {
+      if (!this.profileStore) throw new ApiError('READ_ONLY', 403);
+      this.requireProfile(profileId, networkId);
+      if (password !== undefined) throw new ApiError('INVALID_REQUEST', 400);
+    }
     const point = this.accessPoints.get(networkId);
     if (!point) throw new ApiError('NETWORK_NOT_FOUND', 404);
     if (point.network.security === 'enterprise' || point.network.security === 'unsupported') {
@@ -293,16 +392,18 @@ export class NetworkManagerProvider implements WifiProvider {
     }
     if (!this.target) throw new ApiError('ADAPTER_UNAVAILABLE', 409);
     if (this.state.connection?.network.id === networkId) throw new ApiError('CONFLICT', 409);
-    const secret = passwordFor(point.network.security, password);
+    const secret = profileId ? undefined : passwordFor(point.network.security, password);
     const id = randomUUID();
     const operation = { id, kind: 'connect', networkId } as const;
-    const activation = this.activate(id, this.target.path, point, secret);
+    const activation = profileId
+      ? this.activate(id, this.target.path, point, secret, profileId)
+      : this.activate(id, this.target.path, point, secret);
     const timeout = setTimeout(
       () => this.complete({ status: 'failed', code: 'CONNECTION_TIMEOUT' }),
       this.options.connectTimeoutMs,
     );
     timeout.unref();
-    const attempt: JoinAttempt = { kind: 'connect', operation, activation, timeout };
+    const attempt: JoinAttempt = { kind: 'connect', operation, activation, timeout, profileId };
     this.pending = attempt;
     this.publish({ ...this.state, operations: [operation] });
     void activation.connected.then(
@@ -325,7 +426,7 @@ export class NetworkManagerProvider implements WifiProvider {
       }
       if (this.owned?.activation === activation) {
         this.owned = undefined;
-        this.publish({ ...this.state, canDisconnect: false });
+        this.publish({ ...this.state, canDisconnect: false, canRememberConnection: false });
       }
       this.schedule(0);
     });
@@ -349,25 +450,109 @@ export class NetworkManagerProvider implements WifiProvider {
     return this.getState();
   }
 
-  disconnect(): WifiState {
+  disconnect(): WifiState | Promise<WifiState> {
     if (!this.activate) throw new ApiError('READ_ONLY', 403);
     this.requireReady();
-    if (!this.owned || !this.state.canDisconnect) throw new ApiError('READ_ONLY', 403);
-    this.release(this.owned.activation);
-    this.owned = undefined;
-    this.publish({ ...this.state, canDisconnect: false });
-    this.schedule(0);
-    return this.getState();
+    if (!this.state.canDisconnect) throw new ApiError('READ_ONLY', 403);
+    if (
+      this.owned &&
+      (!this.profileStore ||
+        (this.active?.active === this.owned.path && this.active.uuid === this.owned.uuid))
+    ) {
+      this.release(this.owned.activation);
+      this.owned = undefined;
+      this.publish({ ...this.state, canDisconnect: false, canRememberConnection: false });
+      this.schedule(0);
+      return this.getState();
+    }
+    const active = this.active;
+    if (!active || this.state.connection?.profileId !== active.uuid) {
+      throw new ApiError('PROFILE_CHANGED', 409);
+    }
+    return this.changeProfiles(async (store, signal) => {
+      await store.disconnect(active, signal);
+      this.publish({ ...this.state, connection: null, canDisconnect: false });
+    });
+  }
+
+  private requireProfile(uuid: string, networkId?: string): Profile {
+    const match = this.state.profiles.find((profile) => profile.uuid === uuid);
+    if (!match || (networkId && match.networkId !== networkId)) {
+      throw new ApiError('PROFILE_NOT_FOUND', 404);
+    }
+    return match;
+  }
+
+  private async changeProfiles(
+    change: (store: NetworkManagerProfiles, signal: AbortSignal) => Promise<void>,
+  ) {
+    if (!this.profileStore) throw new ApiError('READ_ONLY', 403);
+    if (!this.state.providerAvailable) throw new ApiError('PROVIDER_UNAVAILABLE', 503);
+    this.requireIdle();
+    this.changingProfile = true;
+    this.mutationRevision++;
+    try {
+      await change(this.profileStore, this.controller.signal);
+      return this.getState();
+    } finally {
+      this.changingProfile = false;
+      this.schedule(0);
+    }
+  }
+
+  remember(networkId: string): Promise<WifiState> {
+    return this.changeProfiles(async (store, signal) => {
+      const { connection, canRememberConnection } = this.state;
+      const active = this.active;
+      if (!canRememberConnection || !active || !connection || connection.network.id !== networkId) {
+        throw new ApiError('PROFILE_CHANGED', 409);
+      }
+      await store.remember(active, signal);
+      const { ssid, security } = connection.network;
+      const saved = { uuid: active.uuid, networkId, ssid, security, autoConnect: false };
+      const stillActive =
+        this.state.canDisconnect && this.state.connection?.network.id === networkId;
+      this.publish({
+        ...this.state,
+        canRememberConnection: false,
+        profiles: [...this.state.profiles, saved],
+        connection: stillActive ? { ...connection, profileId: saved.uuid } : this.state.connection,
+      });
+    });
   }
 
   setEnabled(): never {
     throw new ApiError('READ_ONLY', 403);
   }
-  forget(): never {
-    throw new ApiError('READ_ONLY', 403);
+
+  forget(uuid: string): Promise<WifiState> {
+    return this.changeProfiles(async (store, signal) => {
+      this.requireProfile(uuid);
+      await store.forget(uuid, signal);
+      const active = this.state.connection?.profileId === uuid;
+      if (active && this.owned?.uuid === uuid) {
+        this.release(this.owned.activation);
+        this.owned = undefined;
+      }
+      this.publish({
+        ...this.state,
+        profiles: this.state.profiles.filter((profile) => profile.uuid !== uuid),
+        ...(active ? { connection: null, canDisconnect: false, canRememberConnection: false } : {}),
+      });
+    });
   }
-  updateProfile(): never {
-    throw new ApiError('READ_ONLY', 403);
+
+  updateProfile(uuid: string, { autoConnect }: ProfileRequest): Promise<WifiState> {
+    return this.changeProfiles(async (store, signal) => {
+      this.requireProfile(uuid);
+      await store.update(uuid, autoConnect, signal);
+      this.publish({
+        ...this.state,
+        profiles: this.state.profiles.map((profile) =>
+          profile.uuid === uuid ? { ...profile, autoConnect } : profile,
+        ),
+      });
+    });
   }
 
   close(): void {

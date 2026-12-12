@@ -12,9 +12,10 @@ export interface WifiProvider {
   scan(): OperationResponse;
   connect(request: ConnectRequest): OperationResponse;
   cancel(id: string): WifiState;
-  disconnect(): WifiState;
-  forget(uuid: string): WifiState;
-  updateProfile(uuid: string, patch: ProfileRequest): WifiState;
+  disconnect(): WifiState | Promise<WifiState>;
+  remember?(networkId: string): Promise<WifiState>;
+  forget(uuid: string): WifiState | Promise<WifiState>;
+  updateProfile(uuid: string, patch: ProfileRequest): WifiState | Promise<WifiState>;
   subscribe(listener: (state: WifiState) => void): () => void;
   close(): void;
 }

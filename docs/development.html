@@ -102,8 +102,8 @@
               <td><code>npm run dev:system</code></td>
               <td>
                 Build and serve Settings with the scan-only NetworkManager provider from an
-                unprivileged Linux terminal. Add <code>-- --connect</code> for temporary
-                connections.
+                unprivileged Linux terminal. Add <code>-- --connect</code> for temporary connections
+                or <code>-- --profiles</code> for saved networks.
               </td>
             </tr>
           </tbody>
@@ -124,7 +124,8 @@ npm run test:e2e</code></pre>
           separately. These verify D-Bus argument types and signal handling without connecting to a
           bus.
         </p>
-        <pre><code>/usr/bin/python3 -I -B services/peakd/tests/wifi_activation_test.py</code></pre>
+        <pre><code>/usr/bin/python3 -I -B services/peakd/tests/wifi_activation_test.py
+/usr/bin/python3 -I -B services/peakd/tests/wifi_profiles_test.py</code></pre>
         <p>
           See <a href="getting-started.html">Getting started</a> for manual live testing on a
           dedicated Wi-Fi network.

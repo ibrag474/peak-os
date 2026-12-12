@@ -5,12 +5,13 @@ import { ApiError } from '../errors.ts';
 import { input } from '../validation.ts';
 import { emptyRequest } from '@peak-os/contracts';
 
-type Permission = 'wifi:read' | 'wifi:scan' | 'wifi:connect' | 'wifi:manage';
+type Permission = 'wifi:read' | 'wifi:scan' | 'wifi:connect' | 'wifi:manage' | 'wifi:profiles';
 const mockPermissions = new Set<Permission>([
   'wifi:read',
   'wifi:scan',
   'wifi:connect',
   'wifi:manage',
+  'wifi:profiles',
 ]);
 const liveRealm = 'Basic realm="Peak OS live Wi-Fi", charset="UTF-8"';
 
@@ -27,13 +28,16 @@ export function installLocalSession(
   app: FastifyInstance,
   origins: readonly string[],
   livePassword?: string,
-  liveConnect = false,
+  liveAccess?: { canConnect: boolean; canManageProfiles: boolean },
 ) {
   const credential = livePassword && hash(Buffer.from('peak:' + livePassword).toString('base64'));
   const permissions = credential
-    ? new Set<Permission>(
-        liveConnect ? ['wifi:read', 'wifi:scan', 'wifi:connect'] : ['wifi:read', 'wifi:scan'],
-      )
+    ? new Set<Permission>([
+        'wifi:read',
+        'wifi:scan',
+        ...(liveAccess?.canConnect ? ['wifi:connect' as const] : []),
+        ...(liveAccess?.canManageProfiles ? ['wifi:profiles' as const] : []),
+      ])
     : mockPermissions;
 
   function authenticates(request: FastifyRequest): boolean {

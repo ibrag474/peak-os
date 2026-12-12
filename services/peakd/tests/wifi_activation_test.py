@@ -118,6 +118,64 @@ class ActivationTest(unittest.TestCase):
         self.assertNotIn(SECRET, output.getvalue())
         return bus.request, [json.loads(line) for line in output.getvalue().splitlines()]
 
+    def test_saved_activation_cancels_only_its_active_path_or_releases_monitoring(self):
+        for keep in (False, True):
+            with self.subTest(keep=keep):
+                bus = Bus("already-active")
+                profile_path = helper.ROOT + "/Settings/1"
+                calls = []
+                request = {
+                    "profileId": "ef8be3f8-ec8b-4261-8e7c-5f832e7a87a4",
+                    "device": DEVICE, "ap": AP, "ssid": list(b"Guest"),
+                    "flags": [1, 0, 0x400], "security": "wpa3-personal",
+                }
+
+                class Input:
+                    buffer = io.BytesIO(b"K" if keep else b"")
+
+                    def fileno(self):
+                        return 0
+
+                def watch(fd, _priority, condition, callback):
+                    bus.parent_closed = lambda: callback(fd, condition)
+
+                def activate(profile, device, ap, *, signature, reply_handler, **_kwargs):
+                    self.assertEqual((profile, device, ap, signature), (profile_path, DEVICE, AP, "ooo"))
+
+                    def run():
+                        bus.loop.running = True
+                        if not keep:
+                            bus.parent_closed()
+                        reply_handler(ACTIVE)
+                        if keep:
+                            bus.parent_closed()
+                        self.assertFalse(bus.loop.running)
+
+                    bus.loop.run = run
+
+                bus.ActivateConnection = activate
+                bus.DeactivateConnection = lambda path, **_kwargs: calls.append(path)
+                output = io.StringIO()
+                with (
+                    patch.object(helper, "DBusGMainLoop"),
+                    patch.object(helper.dbus, "SystemBus", return_value=bus),
+                    patch.object(helper.dbus, "Interface", return_value=bus),
+                    patch.object(helper.GLib, "MainLoop", return_value=bus.loop),
+                    patch.object(helper.GLib, "io_add_watch", side_effect=watch),
+                    patch.object(helper.sys, "stdin", Input()),
+                    patch.object(helper, "require_profile", return_value=(profile_path, (
+                        None, None, {"ssid": request["ssid"], "security": request["security"]},
+                    ))),
+                    contextlib.redirect_stdout(output),
+                ):
+                    helper.activate(request)
+                if keep:
+                    self.assertEqual(json.loads(output.getvalue()), {"status": "connected", "path": ACTIVE})
+                    self.assertEqual(calls, [])
+                else:
+                    self.assertEqual(output.getvalue(), "")
+                    self.assertEqual(calls, [ACTIVE])
+
     def test_sae_wire_settings_bind_to_client_and_limit_access(self):
         message, output = self.simulate("connect")
         self.assertEqual(message.get_signature(), "a{sa{sv}}ooa{sv}")

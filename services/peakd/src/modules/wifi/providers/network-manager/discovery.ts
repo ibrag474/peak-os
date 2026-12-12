@@ -37,6 +37,8 @@ export interface Discovery {
   networks: Network[];
   target?: ScanTarget;
   activePath?: string;
+  activeUuid?: string;
+  devicePath?: string;
   accessPoints?: Map<string, AccessPoint>;
 }
 
@@ -116,9 +118,25 @@ async function findIp(bus: NetworkManagerBus, device: Properties, signal: AbortS
   return null;
 }
 
-export function createDiscovery(bus: NetworkManagerBus) {
+export function createNetworkIdentity() {
   const identityKey = randomBytes(32);
+  return function identify(ssid: number[], security: Security) {
+    const bytes = Buffer.from(ssid);
+    const id = createHmac('sha256', identityKey)
+      .update(security + '\0')
+      .update(bytes)
+      .digest('base64url');
+    // Keep UI control characters and bidi overrides out of displayed names.
+    const name = bytes.toString('utf8').replace(/[\p{Cc}\u202A-\u202E\u2066-\u2069]/gu, '\ufffd');
+    return { id, ssid: name, security };
+  };
+}
 
+export function createDiscovery(
+  bus: NetworkManagerBus,
+  identify: ReturnType<typeof createNetworkIdentity>,
+  observeProfile = false,
+) {
   function networkOf(path: string, props: Properties): AccessPoint | undefined {
     const ssid = ssidBytes.safeParse(readValue(props, 'Ssid', 'ay'));
     const strength = readValue(props, 'Strength', 'y');
@@ -130,14 +148,6 @@ export function createDiscovery(bus: NetworkManagerBus) {
     )
       return undefined;
 
-    const bytes = Buffer.from(ssid.data);
-    const security = securityOf(props);
-    const id = createHmac('sha256', identityKey)
-      .update(security + '\0')
-      .update(bytes)
-      .digest('base64url');
-    // Keep UI control characters and bidi overrides out of displayed names.
-    const name = bytes.toString('utf8').replace(/[\p{Cc}\u202A-\u202E\u2066-\u2069]/gu, '\ufffd');
     return {
       path,
       ssid: ssid.data,
@@ -146,7 +156,10 @@ export function createDiscovery(bus: NetworkManagerBus) {
         uint(props, 'WpaFlags') ?? -1,
         uint(props, 'RsnFlags') ?? -1,
       ],
-      network: { id, ssid: name, security, signal: Math.max(0, Math.min(100, strength)) },
+      network: {
+        ...identify(ssid.data, securityOf(props)),
+        signal: Math.max(0, Math.min(100, strength)),
+      },
     };
   }
 
@@ -205,12 +218,19 @@ export function createDiscovery(bus: NetworkManagerBus) {
     }
     const mac = text(selected.props, 'HwAddress', 's') ?? text(wifi, 'HwAddress', 's');
     const lastScan = lastScanOf(wifi);
+    const activePath = connected ? text(selected.props, 'ActiveConnection', 'o') : undefined;
+    const activeProps =
+      observeProfile && activePath && activePath !== '/'
+        ? await optionalRead(bus.active(activePath, signal))
+        : undefined;
     return {
       adapter: 'available',
       enabled: true,
       networks: sortNetworks([...seen.values()].map(({ network }) => network)),
       accessPoints: seen,
-      activePath: connected ? text(selected.props, 'ActiveConnection', 'o') : undefined,
+      activePath,
+      activeUuid: activeProps ? text(activeProps, 'Uuid', 's') : undefined,
+      devicePath: selected.path,
       connection: activeNetwork
         ? {
             network: activeNetwork,

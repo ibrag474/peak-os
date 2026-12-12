@@ -13,6 +13,7 @@ export function JoinDialog({
   network,
   profile,
   temporary = false,
+  savedLive = false,
   busy,
   pending,
   result,
@@ -23,6 +24,7 @@ export function JoinDialog({
   network: Network;
   profile?: Profile;
   temporary?: boolean;
+  savedLive?: boolean;
   busy: boolean;
   pending: boolean;
   result?: CompletedOperation['result'];
@@ -32,7 +34,8 @@ export function JoinDialog({
 }) {
   const [password, setPassword] = useState('');
   const [automatic, setAutomatic] = useState(profile?.autoConnect ?? true);
-  const requiresPassword = network.security !== 'open' && (!profile || result?.status === 'failed');
+  const requiresPassword =
+    !savedLive && network.security !== 'open' && (!profile || result?.status === 'failed');
   const message = error ?? (result?.status === 'failed' ? errorMessages[result.code] : undefined);
 
   return (
@@ -47,7 +50,7 @@ export function JoinDialog({
         onSubmit={(event) => {
           event.preventDefault();
           if (busy || pending) return;
-          onSubmit(requiresPassword ? password : undefined, !temporary && automatic);
+          onSubmit(requiresPassword ? password : undefined, !temporary && !savedLive && automatic);
           setPassword('');
         }}
       >
@@ -73,19 +76,24 @@ export function JoinDialog({
             This connection lasts until you disconnect or stop the Wi-Fi service.
           </p>
         ) : (
-          <div className={styles.autoRow}>
-            <span>Connect automatically</span>
-            <Switch
-              label="Connect automatically"
-              checked={automatic}
-              onCheckedChange={setAutomatic}
-              disabled={busy || pending}
-            />
-          </div>
+          !savedLive && (
+            <div className={styles.autoRow}>
+              <span>Connect automatically</span>
+              <Switch
+                label="Connect automatically"
+                checked={automatic}
+                onCheckedChange={setAutomatic}
+                disabled={busy || pending}
+              />
+            </div>
+          )
         )}
         {message && (
           <p className={styles.errorText} role="alert" id="join-error">
             {message}
+            {savedLive && result?.status === 'failed' && result.code === 'AUTHENTICATION_FAILED'
+              ? ' Forget this network and join again to use a new password.'
+              : ''}
           </p>
         )}
         {(busy || pending) && <LoadingIndicator label="Connecting…" />}

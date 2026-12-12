@@ -28,6 +28,7 @@ function fixtures() {
     paths: [apPath(1), apPath(2), apPath(3), apPath(4), apPath(5), apPath(6)],
     connected: apPath(1),
     activePath: root + '/ActiveConnection/1',
+    activeUuid: '500bb232-e892-4a56-a770-bdddc1899d93',
     ipv4: 0,
     ipv6: 0,
   };
@@ -83,6 +84,7 @@ function fixtures() {
     ipConfig: vi.fn(async () => ({
       AddressData: field('aa{sv}', [{ address: field('s', '192.0.2.3') }]),
     })),
+    active: vi.fn(async () => ({ Uuid: field('s', values.activeUuid) })),
     scan: vi.fn(async () => {}),
   } satisfies NetworkManagerBus;
   return { bus, values };
@@ -250,12 +252,14 @@ describe('NetworkManager scanning', () => {
       () => api.connect({ networkId: 'stale' }),
       () => api.cancel('unowned'),
       () => api.disconnect(),
-      () => api.forget(),
-      () => api.updateProfile(),
     ];
     for (const mutate of mutations) {
       expect(mutate).toThrow(expect.objectContaining({ code: 'READ_ONLY' }));
     }
+    await expect(api.forget('unknown')).rejects.toMatchObject({ code: 'READ_ONLY' });
+    await expect(api.updateProfile('unknown', { autoConnect: true })).rejects.toMatchObject({
+      code: 'READ_ONLY',
+    });
     expect(bus.scan).not.toHaveBeenCalled();
   });
 });
@@ -557,6 +561,221 @@ describe('connection permissions', () => {
       expect(cancelled.statusCode).toBe(200);
       expect(cancelled.body).not.toContain(password);
       expect(stop).toHaveBeenCalledOnce();
+    } finally {
+      await app.close();
+    }
+  });
+});
+
+const privateProfileId = 'c2dcdb18-54e5-436b-9352-19f748422083';
+
+function profileFixture() {
+  const fixture = connectionFixture();
+  const saved = {
+    uuid: privateProfileId,
+    ssid: Array.from(Buffer.from('Mint Guest')),
+    security: 'wpa2-personal' as const,
+    autoConnect: false,
+  };
+  let records = [saved];
+  const profiles = {
+    list: vi.fn(async () => records),
+    remember: vi.fn(async ({ uuid }: { uuid: string }) => {
+      records = [...records, { ...saved, uuid, security: 'wpa2-personal' }];
+      return null;
+    }),
+    update: vi.fn(async (uuid: string, autoConnect: boolean) => {
+      records = records.map((entry) => (entry.uuid === uuid ? { ...entry, autoConnect } : entry));
+      return null;
+    }),
+    forget: vi.fn(async (uuid: string) => {
+      records = records.filter((entry) => entry.uuid !== uuid);
+      return null;
+    }),
+    disconnect: vi.fn(async () => null),
+  };
+  return { ...fixture, profiles, options: { ...fixture.options, profiles }, saved };
+}
+
+describe('saved NetworkManager profiles', () => {
+  it('reads and edits a private profile with the radio disabled and preserves its UUID on restart', async () => {
+    const { bus, options, profiles, values } = profileFixture();
+    values.radio = false;
+    provider = await NetworkManagerProvider.start(bus, options);
+    expect(provider.getState()).toMatchObject({
+      enabled: false,
+      canManage: false,
+      canManageProfiles: true,
+      canRememberConnection: false,
+      profiles: [{ uuid: privateProfileId, autoConnect: false }],
+    });
+    const updated = await provider.updateProfile(privateProfileId, { autoConnect: true });
+    expect(updated.profiles[0]?.autoConnect).toBe(true);
+    expect(profiles.update).toHaveBeenCalledWith(privateProfileId, true, expect.any(AbortSignal));
+    provider.close();
+    provider = await NetworkManagerProvider.start(bus, options);
+    expect(provider.getState().profiles[0]).toMatchObject({
+      uuid: privateProfileId,
+      autoConnect: true,
+    });
+    await expect(provider.forget('500bb232-e892-4a56-a770-bdddc1899d93')).rejects.toMatchObject({
+      code: 'PROFILE_NOT_FOUND',
+    });
+    expect(profiles.forget).not.toHaveBeenCalled();
+    expect((await provider.forget(privateProfileId)).profiles).toEqual([]);
+  });
+
+  it('ignores a stale profile poll racing a preference change', async () => {
+    vi.useFakeTimers();
+    const { bus, options, profiles, saved } = profileFixture();
+    provider = await NetworkManagerProvider.start(bus, options);
+    const stale = deferred<(typeof saved)[]>();
+    profiles.list.mockImplementationOnce(() => stale.promise);
+    await vi.advanceTimersByTimeAsync(scanOptions.idleMs);
+    await provider.updateProfile(privateProfileId, { autoConnect: true });
+    stale.resolve([saved]);
+    const changes = vi.fn();
+    provider.subscribe(changes);
+    await vi.advanceTimersByTimeAsync(10);
+    expect(provider.getState().profiles[0]?.autoConnect).toBe(true);
+    expect(changes).not.toHaveBeenCalled();
+  });
+
+  it('reconnects by exact profile UUID and disconnects without asking NetworkManager to delete it', async () => {
+    vi.useFakeTimers();
+    const { bus, values, options, activate, profiles, connected, stop } = profileFixture();
+    provider = await NetworkManagerProvider.start(bus, options);
+    const api = provider;
+    const saved = api.getState().profiles[0]!;
+    expect(() =>
+      api.connect({
+        networkId: saved.networkId,
+        profileId: saved.uuid,
+        password: 'fictional-passphrase',
+      }),
+    ).toThrow(expect.objectContaining({ code: 'INVALID_REQUEST' }));
+    const { operationId } = api.connect({ networkId: saved.networkId, profileId: saved.uuid });
+    expect(activate).toHaveBeenCalledWith(
+      operationId,
+      wifiDevice,
+      expect.objectContaining({ path: apPath(3) }),
+      undefined,
+      saved.uuid,
+    );
+    values.activeUuid = saved.uuid;
+    values.connected = apPath(3);
+    values.activePath = root + '/ActiveConnection/99';
+    connected.resolve(values.activePath);
+    await vi.advanceTimersByTimeAsync(10);
+    expect(api.getState().connection?.profileId).toBe(saved.uuid);
+    expect(api.getState().recentOperations[0]?.result.status).toBe('success');
+    expect(stop).toHaveBeenCalledWith(true);
+    expect(api.getState().canRememberConnection).toBe(false);
+    await api.disconnect();
+    expect(profiles.disconnect).toHaveBeenCalledWith(
+      { active: values.activePath, device: wifiDevice, uuid: saved.uuid },
+      expect.any(AbortSignal),
+    );
+    expect(profiles.forget).not.toHaveBeenCalled();
+    expect(api.getState().profiles).toEqual([saved]);
+  });
+
+  it('remembers only the currently active Peak OS temporary connection and keeps auto-connect off', async () => {
+    vi.useFakeTimers();
+    const { bus, options, values, profiles, connected } = profileFixture();
+    profiles.list.mockResolvedValue([]);
+    provider = await NetworkManagerProvider.start(bus, options);
+    const point = provider
+      .getState()
+      .networks.find(({ security }) => security === 'wpa2-personal')!;
+    await expect(provider.remember(point.id)).rejects.toMatchObject({ code: 'PROFILE_CHANGED' });
+    expect(profiles.remember).not.toHaveBeenCalled();
+    const { operationId } = provider.connect({
+      networkId: point.id,
+      password: 'fictional-passphrase',
+    });
+    values.connected = apPath(3);
+    values.activeUuid = operationId;
+    values.activePath = root + '/ActiveConnection/99';
+    connected.resolve(values.activePath);
+    await vi.advanceTimersByTimeAsync(10);
+    expect(provider.getState().canRememberConnection).toBe(true);
+    await expect(provider.remember('stale-network')).rejects.toMatchObject({
+      code: 'PROFILE_CHANGED',
+    });
+    const state = await provider.remember(point.id);
+    expect(state).toMatchObject({
+      canRememberConnection: false,
+      connection: { profileId: operationId },
+      profiles: [{ uuid: operationId, networkId: point.id, autoConnect: false }],
+    });
+    expect(profiles.remember).toHaveBeenCalledOnce();
+    expect(JSON.stringify(state)).not.toContain('fictional-passphrase');
+    expect(JSON.stringify(state)).not.toContain(root);
+  });
+
+  it('requires a scoped authenticated same-origin session for persistent changes', async () => {
+    const { bus, options, profiles } = profileFixture();
+    provider = await NetworkManagerProvider.start(bus, options);
+    const origin = 'http://127.0.0.1:3800';
+    const headers = { host: '127.0.0.1:3800', origin, [APP_HEADER]: SETTINGS_APP };
+    const livePassword = 'fictional-terminal-password';
+    const authorization = 'Basic ' + Buffer.from('peak:' + livePassword).toString('base64');
+    const app = createApp({ provider, origins: [origin], livePassword });
+    try {
+      const url = WIFI_API + '/profiles/' + privateProfileId;
+      const payload = { autoConnect: true };
+      expect((await app.inject({ method: 'PATCH', url, headers, payload })).statusCode).toBe(401);
+      const authenticated = await app.inject({
+        method: 'POST',
+        url: API + '/session',
+        headers: { ...headers, authorization },
+      });
+      const cookie = String(authenticated.headers['set-cookie']).split(';')[0]!;
+      const session = { ...headers, cookie };
+      expect(
+        (
+          await app.inject({
+            method: 'PATCH',
+            url,
+            headers: { ...session, origin: 'https://other.invalid' },
+            payload,
+          })
+        ).statusCode,
+      ).toBe(403);
+      expect(
+        (
+          await app.inject({
+            method: 'PATCH',
+            url,
+            headers: session,
+            payload: { autoConnect: 'true' },
+          })
+        ).statusCode,
+      ).toBe(400);
+      expect(
+        (
+          await app.inject({
+            method: 'PUT',
+            url: WIFI_API + '/radio',
+            headers: session,
+            payload: { enabled: false },
+          })
+        ).statusCode,
+      ).toBe(403);
+      expect(profiles.update).not.toHaveBeenCalled();
+      const updated = await app.inject({ method: 'PATCH', url, headers: session, payload });
+      expect(wifiState.parse(updated.json()).profiles[0]?.autoConnect).toBe(true);
+      const wrongNetwork = await app.inject({
+        method: 'POST',
+        url: WIFI_API + '/profiles',
+        headers: session,
+        payload: { networkId: 'stale-network' },
+      });
+      expect(wrongNetwork.statusCode).toBe(409);
+      expect(profiles.remember).not.toHaveBeenCalled();
+      const forgotten = await app.inject({ method: 'DELETE', url, headers: session });
+      expect(wifiState.parse(forgotten.json()).profiles).toEqual([]);
     } finally {
       await app.close();
     }

@@ -11,10 +11,12 @@ import dbus
 from dbus.mainloop.glib import DBusGMainLoop
 from gi.repository import GLib
 
-NM = "org.freedesktop.NetworkManager"
-ROOT = "/org/freedesktop/NetworkManager"
-PROPERTIES = "org.freedesktop.DBus.Properties"
-ACTIVE = NM + ".Connection.Active"
+# Isolated Python omits the entry-script directory from its import search path.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from wifi_profiles import (
+    ACTIVE, NM, PROPERTIES, ROOT, ProfileError, change_profile, profile_error, require_profile,
+)
+
 WIRELESS = NM + ".Device.Wireless"
 ACTIVATED = 2
 DEACTIVATING = 3
@@ -87,6 +89,8 @@ def activate(request):
         early = deque(maxlen=32)
         active = None
         connected = False
+        cancelled = False
+        saved = request.get("profileId")
 
         def update(state, reason, path):
             nonlocal connected
@@ -107,6 +111,12 @@ def activate(request):
         def accepted(_profile, path, _result):
             nonlocal active
             active = str(path)
+            if cancelled:
+                deactivate_and_quit()
+                return
+            read_active()
+
+        def read_active():
             for change in early:
                 update(*change)
                 if not loop.is_running():
@@ -132,8 +142,26 @@ def activate(request):
                     send("failed", code="CONNECTION_FAILED")
                 loop.quit()
 
-        def parent_closed(_fd, _condition):
+        def deactivate_and_quit():
+            try:
+                manager.DeactivateConnection(active, timeout=4)
+            except dbus.DBusException:
+                pass  # The activation may already be gone or the service unavailable.
             loop.quit()
+
+        def parent_closed(_fd, _condition):
+            nonlocal cancelled
+            if saved:
+                keep = sys.stdin.buffer.read(1) == b"K"
+                if keep and connected:
+                    loop.quit()
+                else:
+                    cancelled = True
+                    if active is not None:
+                        deactivate_and_quit()
+                    # If the method is in flight, accepted() tears down that activation.
+            else:
+                loop.quit()
             return GLib.SOURCE_REMOVE
 
         bus.call_on_disconnection(lambda _bus: loop.quit())
@@ -145,17 +173,26 @@ def activate(request):
             owner_changed, signal_name="NameOwnerChanged", dbus_interface="org.freedesktop.DBus",
             bus_name="org.freedesktop.DBus", path="/org/freedesktop/DBus", arg0=NM,
         )
-        # No more input is expected once the activation request has been read.
         GLib.io_add_watch(
             sys.stdin.fileno(), GLib.PRIORITY_DEFAULT,
             GLib.IO_IN | GLib.IO_HUP | GLib.IO_ERR, parent_closed,
         )
         manager = dbus.Interface(bus.get_object(owner, ROOT, introspect=False), NM)
-        manager.AddAndActivateConnection2(
-            settings(request), device, ap,
-            {"persist": "volatile", "bind-activation": "dbus-client"},
-            signature="a{sa{sv}}ooa{sv}", timeout=8, reply_handler=accepted, error_handler=failed,
-        )
+        if saved:
+            profile, record = require_profile(bus, owner, saved)
+            if record[2]["ssid"] != request["ssid"] or record[2]["security"] != request["security"]:
+                raise ProfileError("PROFILE_CHANGED")
+            manager.ActivateConnection(
+                profile, device, ap,
+                signature="ooo", timeout=8,
+                reply_handler=lambda path: accepted(profile, path, {}), error_handler=failed,
+            )
+        else:
+            manager.AddAndActivateConnection2(
+                settings(request), device, ap,
+                {"persist": "volatile", "bind-activation": "dbus-client"},
+                signature="a{sa{sv}}ooa{sv}", timeout=8, reply_handler=accepted, error_handler=failed,
+            )
         request.pop("password", None)
         loop.run()
     finally:
@@ -165,7 +202,9 @@ def activate(request):
 def main():
     if len(sys.argv) == 2 and sys.argv[1] == "--check":
         return
-    if len(sys.argv) != 1 or os.getuid() == 0:
+    commands = {"list", "remember", "update", "forget", "disconnect"}
+    command = sys.argv[1] if len(sys.argv) == 2 else None
+    if (len(sys.argv) != 1 and command not in commands) or os.getuid() == 0:
         sys.exit(1)
     try:
         line = sys.stdin.buffer.readline(4097)
@@ -173,12 +212,22 @@ def main():
             raise ValueError()
         request = json.loads(line)
         del line
-        activate(request)
+        if command:
+            bus = dbus.SystemBus(private=True)
+            try:
+                result = change_profile(bus, bus.get_name_owner(NM), command, request)
+                send("ok", result=result)
+            finally:
+                bus.close()
+        else:
+            activate(request)
+    except ProfileError as error:
+        send("failed", code=profile_error(error))
     except dbus.DBusException as error:
-        send("failed", code=call_error(error))
+        send("failed", code=profile_error(error) if command else call_error(error))
     except Exception:
         # Never print exception details or echo input.
-        send("failed", code="CONNECTION_FAILED")
+        send("failed", code="PROFILE_FAILED" if command else "CONNECTION_FAILED")
 
 
 if __name__ == "__main__":

@@ -50,8 +50,8 @@
         <header><h1>Wi-Fi settings</h1></header>
 
         <p class="intro">
-          Wi-Fi Settings supports simulated hardware, live scanning, and opt-in temporary live
-          connections. Association and internet reachability appear separately.
+          Wi-Fi Settings supports simulated hardware, live scanning, temporary connections, and
+          private saved profiles. Association and internet reachability appear separately.
         </p>
         <h2>Live NetworkManager discovery</h2>
         <p>
@@ -79,11 +79,31 @@
           same adapter. A failed switch or cancellation can leave your device disconnected.
         </p>
         <p>
-          Peak OS can disconnect only the connection it started. Temporary connections end on
-          disconnect or when peakd stops. A new join requires a fresh password for secured networks.
-          Known networks and auto-connect remain in the simulator until saved profiles are
-          implemented. NetworkManager's authentication error reporting may not identify an incorrect
-          password separately from other connection failures.
+          In temporary connection mode, Peak OS can disconnect the connection it started. Temporary
+          connections end on disconnect or when peakd stops. A new temporary join requires a fresh
+          password for a secured network. NetworkManager can group incorrect passwords with other
+          connection failures.
+        </p>
+        <h2>Saved live networks</h2>
+        <p>
+          Run <code>npm run dev:system -- --profiles</code>. Supported private profiles already
+          saved for the launching user appear under Known networks, including when they are out of
+          range or Wi-Fi is off. Profile UUIDs remain stable across peakd restarts. A nearby saved
+          profile can reconnect using credentials held by NetworkManager.
+        </p>
+        <p>
+          To save a new network, connect temporarily and choose Remember network in its details. The
+          profile starts with auto-connect off. Details can change that preference, disconnect an
+          active profile, or forget it after confirmation. Disconnect keeps credentials and
+          NetworkManager can activate another eligible profile. Forget removes the profile. Changes
+          to private profiles made outside Peak OS appear on the next refresh.
+        </p>
+        <p>
+          Remembering preserves the profile when peakd stops. The initial temporary activation still
+          ends with peakd. Later saved activations run independently of it. System-wide, shared,
+          hidden, and unsupported profiles stay outside Settings. The network must be visible with
+          matching security for manual reconnect. NetworkManager chooses whether to auto-connect
+          based on the saved preference and its system policy.
         </p>
         <h2>Simulated workflows</h2>
         <ol>
@@ -217,8 +237,7 @@
         </p>
         <p>
           Hidden networks, enterprise authentication, static IP, DNS, proxies, hotspots, VPNs,
-          multiple adapters, and MAC randomization configuration are outside this module. Real saved
-          profile management is planned for milestone 0.5.
+          multiple adapters, and MAC randomization configuration are outside this module.
         </p>
       </main>
     </div>
