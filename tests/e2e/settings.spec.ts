@@ -53,7 +53,10 @@ test('manages Wi-Fi through the compiled app and live daemon', async ({ page }) 
     .getByRole('button', { name: 'Forget network', exact: true })
     .click();
   await expect(current.getByText('Not connected')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Connect to Common Ground' })).toBeVisible();
+  await page.reload();
+  await page.getByRole('button', { name: 'Connect to Common Ground' }).click();
+  await expect(password).toBeVisible();
+  await expect(password).toHaveValue('');
 });
 
 test('recovers after the backend becomes reachable', async ({ page }) => {

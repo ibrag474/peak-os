@@ -100,10 +100,15 @@
         </p>
         <p>
           Under Current network, select the info button, choose <strong>Forget network</strong>,
-          and confirm to remove the saved credentials. If the active connection has no managed profile ID,
-          Settings offers this action only for a single matching saved profile. Removing that
-          profile leaves the separate connection active. Changes to private profiles made outside
-          Peak OS appear on the next refresh.
+          and confirm. Peak OS disconnects the selected active private profile, removes it, and
+          checks NetworkManager again. If removal fails after disconnecting, retry from the
+          confirmation dialog or Known networks. A nearby network still appears under Other
+          networks and a secured network requires a password to join again.
+        </p>
+        <p>
+          If the connection has no managed profile ID, Settings can only forget a single matching
+          private profile. It reports when a separate connection remains active or another saved
+          profile remains. Changes outside Peak OS appear on the next refresh.
         </p>
         <p>
           The saved profile persists when peakd stops. The initial activation still ends with peakd.

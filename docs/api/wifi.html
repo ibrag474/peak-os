@@ -136,7 +136,11 @@
             <tr>
               <td><code>DELETE /profiles/:uuid</code></td>
               <td>Profile UUID</td>
-              <td>200 snapshot</td>
+              <td>
+                200 snapshot after removal. Live mode deactivates the matching active profile
+                first and checks the updated connection and profile list. Failure to verify
+                removal returns 503 <code>PROFILE_FAILED</code>. Refresh state before retrying.
+              </td>
             </tr>
           </tbody>
         </table>

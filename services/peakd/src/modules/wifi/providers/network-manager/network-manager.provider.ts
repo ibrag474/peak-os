@@ -148,14 +148,19 @@ export class NetworkManagerProvider implements WifiProvider {
     for (const listener of this.subscribers) listener(snapshot);
   }
 
-  private async observe(signal: AbortSignal, observing?: ScanAttempt | JoinAttempt) {
-    if (this.changingProfile) return;
-    const revision = this.mutationRevision;
+  private async readSnapshot(signal: AbortSignal) {
     const [discovery, profiles] = await Promise.all([
       this.discover(signal),
       this.profileStore?.list(signal) ?? [],
     ]);
     signal.throwIfAborted();
+    return { discovery, profiles };
+  }
+
+  private async observe(signal: AbortSignal, observing?: ScanAttempt | JoinAttempt) {
+    if (this.changingProfile) return;
+    const revision = this.mutationRevision;
+    const { discovery, profiles } = await this.readSnapshot(signal);
     if (revision === this.mutationRevision && !this.changingProfile) {
       this.apply(discovery, profiles, observing);
     }
@@ -575,19 +580,28 @@ export class NetworkManagerProvider implements WifiProvider {
   }
 
   forget(uuid: string): Promise<WifiState> {
-    return this.changeProfiles(async (store, signal) => {
+    return this.changeProfiles(async (store, parent) => {
       this.requireProfile(uuid);
-      await store.forget(uuid, signal);
-      const active = this.state.connection?.profileId === uuid;
-      if (active && this.owned?.uuid === uuid) {
-        this.release(this.owned.activation);
-        this.owned = undefined;
+      const signal = AbortSignal.any([parent, AbortSignal.timeout(10000)]);
+      if (this.state.connection?.profileId === uuid) {
+        // Only the verified activation of this private profile may be disconnected.
+        if (this.active?.uuid !== uuid) throw new ApiError('PROFILE_CHANGED', 409);
+        await store.disconnect(this.active, signal);
+        if (this.owned?.uuid === uuid) {
+          this.release(this.owned.activation);
+          this.owned = undefined;
+        }
       }
-      this.publish({
-        ...this.state,
-        profiles: this.state.profiles.filter((profile) => profile.uuid !== uuid),
-        ...(active ? { connection: null, canDisconnect: false, canRememberConnection: false } : {}),
+      await store.forget(uuid, signal);
+
+      // A successful method call alone does not establish the resulting system state.
+      const { discovery, profiles } = await this.readSnapshot(signal).catch(() => {
+        throw new ApiError('PROFILE_FAILED', 503);
       });
+      this.apply(discovery, profiles);
+      if (discovery.activeUuid === uuid || profiles.some((profile) => profile.uuid === uuid)) {
+        throw new ApiError('PROFILE_FAILED', 503);
+      }
     });
   }
 

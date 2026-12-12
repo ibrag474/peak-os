@@ -29,11 +29,12 @@ async function request<T extends z.ZodType>(
   schema: T,
   method = 'GET',
   body?: unknown,
+  timeoutMs = 6000,
 ): Promise<z.infer<T>> {
   try {
     const response = await fetch(path, {
       method,
-      signal: AbortSignal.timeout(6000),
+      signal: AbortSignal.timeout(timeoutMs),
       credentials: 'same-origin',
       cache: 'no-store',
       headers:
@@ -86,5 +87,6 @@ export const wifiApi = {
   disconnect: () => request(WIFI_API + '/disconnect', wifiState, 'POST'),
   updateProfile: (uuid: string, patch: ProfileRequest) =>
     request(WIFI_API + '/profiles/' + uuid, wifiState, 'PATCH', patch),
-  forget: (uuid: string) => request(WIFI_API + '/profiles/' + uuid, wifiState, 'DELETE'),
+  forget: (uuid: string) =>
+    request(WIFI_API + '/profiles/' + uuid, wifiState, 'DELETE', undefined, 12000),
 };

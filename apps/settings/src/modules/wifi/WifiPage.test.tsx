@@ -22,7 +22,7 @@ vi.mock('../../services/wifi-api', () => ({
     connect: vi.fn().mockResolvedValue({ operationId: '4bf591e3-627e-4d35-a35f-2ce25f2ee07e' }),
     disconnect: vi.fn().mockResolvedValue(undefined),
     updateProfile: vi.fn().mockResolvedValue(undefined),
-    forget: vi.fn().mockResolvedValue(undefined),
+    forget: vi.fn(),
     cancel: vi.fn().mockResolvedValue(undefined),
     scan: vi.fn().mockResolvedValue({ operationId: '4bf591e3-627e-4d35-a35f-2ce25f2ee07e' }),
   },
@@ -344,9 +344,52 @@ describe('Wi-Fi dialogs', () => {
     stream.state = { ...stream.state, profiles: [saved] };
     rerender(<WifiPage query="" />);
     await user.click(screen.getByRole('button', { name: 'Forget network…' }));
+    vi.mocked(wifiApi.forget).mockResolvedValueOnce({ ...stream.state, profiles: [] });
     await user.click(screen.getByRole('button', { name: 'Forget network' }));
     expect(wifiApi.forget).toHaveBeenCalledWith(saved.uuid);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByText(/A separate connection/)).toBeInTheDocument();
+  });
+
+  it('keeps the confirmed profile available to retry if deletion fails after disconnect', async () => {
+    const saved = {
+      uuid: fixture.instanceId,
+      networkId: network.id,
+      ssid: network.ssid,
+      security: network.security,
+      autoConnect: true,
+    };
+    stream.status = 'online';
+    stream.state = {
+      ...fixture,
+      provider: 'network-manager',
+      connection: {
+        network,
+        profileId: saved.uuid,
+        connectivity: 'internet',
+        ipAddress: null,
+        macAddress: null,
+      },
+      profiles: [saved],
+    };
+    const user = userEvent.setup();
+    const { rerender } = render(<WifiPage query="" />);
+    await user.click(screen.getByRole('button', { name: 'Details for Cedar House' }));
+    await user.click(screen.getByRole('button', { name: 'Forget network…' }));
+    vi.mocked(wifiApi.forget).mockRejectedValueOnce(new Error());
+    await user.click(screen.getByRole('button', { name: 'Forget network' }));
+    stream.state = { ...stream.state, connection: null };
+    rerender(<WifiPage query="" />);
+    const confirmation = screen.getByRole('dialog', { name: 'Forget Cedar House?' });
+    expect(within(confirmation).getByRole('alert')).toBeVisible();
+    vi.mocked(wifiApi.forget).mockResolvedValueOnce({ ...stream.state, profiles: [] });
+    await user.click(within(confirmation).getByRole('button', { name: 'Forget network' }));
+    expect(wifiApi.forget).toHaveBeenLastCalledWith(saved.uuid);
+    stream.state = { ...stream.state, profiles: [] };
+    rerender(<WifiPage query="" />);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Connect to Cedar House' }));
+    expect(screen.getByLabelText('Wi-Fi password')).toBeVisible();
   });
 
   it('displays details and asks for confirmation before forgetting', async () => {

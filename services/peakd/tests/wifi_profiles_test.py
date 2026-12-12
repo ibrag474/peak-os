@@ -75,8 +75,10 @@ class Bus:
     def Delete(self, **_kwargs):
         self.calls.append("Delete")
 
-    def DeactivateConnection(self, path, **_kwargs):
-        self.calls.append(("DeactivateConnection", path))
+    def DeactivateConnection(self, path, *, signature=None, **_kwargs):
+        message = MethodCallMessage(OWNER, profiles.ROOT, profiles.NM, "DeactivateConnection")
+        message.append(path, signature=signature)
+        self.calls.append(message)
 
 
 class ProfileTests(unittest.TestCase):
@@ -133,7 +135,9 @@ class ProfileTests(unittest.TestCase):
 
     def test_forget_and_disconnect_use_only_the_resolved_uuid_and_active_path(self):
         self.command("disconnect", uuid=UUID, device=DEVICE, active=ACTIVE)
-        self.assertIn(("DeactivateConnection", ACTIVE), self.bus.calls)
+        message = self.bus.calls[-1]
+        self.assertEqual(message.get_signature(), "o")
+        self.assertEqual(message.get_args_list(), [ACTIVE])
         self.command("forget", uuid=UUID)
         self.assertEqual(self.bus.calls[-1], "Delete")
 

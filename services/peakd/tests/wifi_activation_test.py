@@ -154,7 +154,12 @@ class ActivationTest(unittest.TestCase):
                     bus.loop.run = run
 
                 bus.ActivateConnection = activate
-                bus.DeactivateConnection = lambda path, **_kwargs: calls.append(path)
+                def deactivate(path, *, signature=None, **_kwargs):
+                    message = MethodCallMessage(OWNER, helper.ROOT, helper.NM, "DeactivateConnection")
+                    message.append(path, signature=signature)
+                    calls.append(message)
+
+                bus.DeactivateConnection = deactivate
                 output = io.StringIO()
                 with (
                     patch.object(helper, "DBusGMainLoop"),
@@ -174,7 +179,9 @@ class ActivationTest(unittest.TestCase):
                     self.assertEqual(calls, [])
                 else:
                     self.assertEqual(output.getvalue(), "")
-                    self.assertEqual(calls, [ACTIVE])
+                    self.assertEqual(len(calls), 1)
+                    self.assertEqual(calls[0].get_signature(), "o")
+                    self.assertEqual(calls[0].get_args_list(), [ACTIVE])
 
     def test_sae_wire_settings_bind_to_client_and_limit_access(self):
         message, output = self.simulate("connect")

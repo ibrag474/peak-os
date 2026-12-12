@@ -592,7 +592,10 @@ function profileFixture() {
       records = records.filter((entry) => entry.uuid !== uuid);
       return null;
     }),
-    disconnect: vi.fn(async () => null),
+    disconnect: vi.fn(async () => {
+      fixture.values.connected = '/';
+      return null;
+    }),
   };
   return { ...fixture, profiles, options: { ...fixture.options, profiles }, saved };
 }
@@ -623,6 +626,57 @@ describe('saved NetworkManager profiles', () => {
     });
     expect(profiles.forget).not.toHaveBeenCalled();
     expect((await provider.forget(privateProfileId)).profiles).toEqual([]);
+  });
+
+  it('forgets the active profile and stays disconnected after discovery and restart', async () => {
+    vi.useFakeTimers();
+    const { bus, options, profiles, values } = profileFixture();
+    values.activeUuid = privateProfileId;
+    values.connected = apPath(3);
+    provider = await NetworkManagerProvider.start(bus, options);
+    const networkId = provider.getState().connection!.network.id;
+
+    await provider.forget(privateProfileId);
+    await vi.advanceTimersByTimeAsync(scanOptions.idleMs);
+    expect(provider.getState()).toMatchObject({ connection: null, profiles: [] });
+    expect(profiles.disconnect).toHaveBeenCalledWith(
+      { active: values.activePath, device: wifiDevice, uuid: privateProfileId },
+      expect.any(AbortSignal),
+    );
+    expect(profiles.disconnect).toHaveBeenCalledBefore(profiles.forget);
+    expect(() => provider!.connect({ networkId })).toThrow(
+      expect.objectContaining({ code: 'INVALID_WIFI_PASSWORD' }),
+    );
+    provider.close();
+    provider = await NetworkManagerProvider.start(bus, options);
+    expect(provider.getState()).toMatchObject({ connection: null, profiles: [] });
+  });
+
+  it('reports a failed deletion when the profile still exists after the write', async () => {
+    const { bus, options, profiles, values } = profileFixture();
+    values.activeUuid = privateProfileId;
+    values.connected = apPath(3);
+    profiles.forget.mockResolvedValueOnce(null);
+    provider = await NetworkManagerProvider.start(bus, options);
+    await expect(provider.forget(privateProfileId)).rejects.toMatchObject({
+      code: 'PROFILE_FAILED',
+    });
+    expect(provider.getState()).toMatchObject({
+      connection: null,
+      profiles: [{ uuid: privateProfileId }],
+    });
+  });
+
+  it('never disconnects an unrelated activation on the same network', async () => {
+    const { bus, options, profiles, values } = profileFixture();
+    values.connected = apPath(3);
+    provider = await NetworkManagerProvider.start(bus, options);
+    const before = provider.getState().connection;
+    expect(before?.network.id).toBe(provider.getState().profiles[0]?.networkId);
+    const after = await provider.forget(privateProfileId);
+    expect(profiles.disconnect).not.toHaveBeenCalled();
+    expect(after.connection).toEqual(before);
+    expect(after.profiles).toEqual([]);
   });
 
   it('ignores a stale profile poll racing a preference change', async () => {
@@ -774,7 +828,9 @@ describe('saved NetworkManager profiles', () => {
   });
 
   it('requires a scoped authenticated same-origin session for persistent changes', async () => {
-    const { bus, options, profiles } = profileFixture();
+    const { bus, options, profiles, values } = profileFixture();
+    values.activeUuid = privateProfileId;
+    values.connected = apPath(3);
     provider = await NetworkManagerProvider.start(bus, options);
     const origin = 'http://127.0.0.1:3800';
     const headers = { host: '127.0.0.1:3800', origin, [APP_HEADER]: SETTINGS_APP };
@@ -833,8 +889,15 @@ describe('saved NetworkManager profiles', () => {
       });
       expect(wrongNetwork.statusCode).toBe(409);
       expect(profiles.remember).not.toHaveBeenCalled();
+      profiles.disconnect.mockRejectedValueOnce(new ApiError('PROFILE_DENIED', 403));
+      const denied = await app.inject({ method: 'DELETE', url, headers: session });
+      expect(denied.statusCode).toBe(403);
+      expect(profiles.forget).not.toHaveBeenCalled();
       const forgotten = await app.inject({ method: 'DELETE', url, headers: session });
-      expect(wifiState.parse(forgotten.json()).profiles).toEqual([]);
+      expect(forgotten.statusCode).toBe(200);
+      expect(wifiState.parse(forgotten.json())).toMatchObject({ connection: null, profiles: [] });
+      const refreshed = await app.inject({ url: WIFI_API + '/state', headers: session });
+      expect(wifiState.parse(refreshed.json())).toMatchObject({ connection: null, profiles: [] });
     } finally {
       await app.close();
     }

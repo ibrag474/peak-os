@@ -151,7 +151,7 @@ def change_profile(bus, owner, command, request):
         profile.Delete(timeout=4)
     elif command == "disconnect":
         # The exact activation may disappear, but this cannot disconnect its replacement.
-        interface(bus, owner, ROOT, NM).DeactivateConnection(request["active"], timeout=4)
+        interface(bus, owner, ROOT, NM).DeactivateConnection(request["active"], signature="o", timeout=4)
     elif command in ("update", "remember"):
         if command == "update" and request["autoConnect"] == summary["autoConnect"]:
             return None

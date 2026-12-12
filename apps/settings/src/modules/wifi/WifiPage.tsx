@@ -39,6 +39,7 @@ export function WifiPage({ query }: { query: string }) {
   const [attempt, setAttempt] = useState<JoinAttempt>();
   const [busy, setBusy] = useState(false);
   const [pageError, setPageError] = useState<string>();
+  const [forgetNotice, setForgetNotice] = useState<string>();
   const [dialogError, setDialogError] = useState<string>();
   const [scanAttempt, setScanAttempt] = useState<string>();
 
@@ -141,6 +142,7 @@ export function WifiPage({ query }: { query: string }) {
     done?: (value: T) => void,
   ) {
     const report = context === 'dialog' ? setDialogError : setPageError;
+    setForgetNotice(undefined);
     setBusy(true);
     report(undefined);
     try {
@@ -262,6 +264,12 @@ export function WifiPage({ query }: { query: string }) {
           </div>
         </div>
       )}
+      {forgetNotice && (
+        <div className={styles.notice} role="status">
+          <div>{forgetNotice}</div>
+          <Button onClick={() => setForgetNotice(undefined)}>Dismiss</Button>
+        </div>
+      )}
       {saveWarning && (
         <p className={styles.errorText} role="alert">
           {saveWarning}
@@ -335,7 +343,9 @@ export function WifiPage({ query }: { query: string }) {
                         variant="ghost"
                         iconOnly
                         aria-label={`Details for ${connection.network.ssid}`}
-                        onClick={() => show(connection.network, 'details')}
+                        onClick={() =>
+                          show(connection.network, 'details', connection.profileId ?? undefined)
+                        }
                       >
                         <Info size={19} aria-hidden="true" />
                       </Button>
@@ -506,7 +516,20 @@ export function WifiPage({ query }: { query: string }) {
               void run(
                 () => wifiApi.forget(selectedProfile.uuid),
                 'dialog',
-                () => select(undefined),
+                (next) => {
+                  select(undefined);
+                  if (next.connection?.network.id === selection.networkId) {
+                    setForgetNotice(
+                      'Saved profile removed. A separate connection to this network is still active.',
+                    );
+                  } else if (
+                    next.profiles.some(({ networkId }) => networkId === selectedProfile.networkId)
+                  ) {
+                    setForgetNotice(
+                      'Saved profile removed. Another profile for this network remains in Known networks.',
+                    );
+                  }
+                },
               );
           }}
           onAutomatic={(autoConnect) => {

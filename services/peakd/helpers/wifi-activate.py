@@ -144,7 +144,7 @@ def activate(request):
 
         def deactivate_and_quit():
             try:
-                manager.DeactivateConnection(active, timeout=4)
+                manager.DeactivateConnection(active, signature="o", timeout=4)
             except dbus.DBusException:
                 pass  # The activation may already be gone or the service unavailable.
             loop.quit()
