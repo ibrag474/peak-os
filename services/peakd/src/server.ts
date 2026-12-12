@@ -1,6 +1,10 @@
 import { randomBytes } from 'node:crypto';
 import { createApp } from './app.ts';
 import { HOST, PORT, loadConfig } from './config/config.ts';
+import {
+  activate,
+  checkActivationHelper,
+} from './modules/wifi/providers/network-manager/activation.ts';
 import { MockWifiProvider } from './modules/wifi/providers/mock.provider.ts';
 import { NetworkManagerProvider } from './modules/wifi/providers/network-manager/network-manager.provider.ts';
 
@@ -11,8 +15,11 @@ try {
     throw new Error('Live Wi-Fi development requires a Linux terminal.');
   }
   const livePassword = config.live ? randomBytes(18).toString('base64url') : undefined;
+  if (config.liveConnect) await checkActivationHelper();
   const provider = config.live
-    ? await NetworkManagerProvider.start()
+    ? await NetworkManagerProvider.start(undefined, {
+        activate: config.liveConnect ? activate : undefined,
+      })
     : new MockWifiProvider(config.mock);
   const app = createApp({
     provider,
@@ -29,7 +36,7 @@ try {
     await app.listen({ host: HOST, port: PORT });
     if (livePassword) {
       process.stderr.write(
-        `Live Wi-Fi (scan only) at http://${HOST}:${PORT}/\nUsername: peak\nSession password: ${livePassword}\n`,
+        `Live Wi-Fi (${config.liveConnect ? 'temporary connections' : 'scan only'}) at http://${HOST}:${PORT}/\nUsername: peak\nSession password: ${livePassword}\n`,
       );
     } else app.log.info('Peak OS is running with simulated Wi-Fi hardware.');
   } catch (error) {

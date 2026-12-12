@@ -74,27 +74,32 @@
             keep remote websites from embedding or reading local system responses.
           </li>
           <li>
-            Simulated Settings receives <code>wifi:read</code>, <code>wifi:scan</code>, and
-            <code>wifi:manage</code>. A live Settings session receives <code>wifi:read</code> and
-            <code>wifi:scan</code>.
+            Simulated Settings receives read, scan, connect, and manage permissions. A live Settings
+            session receives <code>wifi:read</code> and <code>wifi:scan</code>. Explicitly starting
+            connection mode adds <code>wifi:connect</code>.
           </li>
         </ul>
         <h2>Credential handling</h2>
         <p>
-          A simulated Wi-Fi password is sent only in a JSON body. The browser clears its password
-          field on submit or when the dialog is dismissed. The daemon disables request logging,
-          returns generic validation messages, and excludes secrets from snapshots and events. The
-          simulator validates against fictional fixtures. NetworkManager will own credential
-          persistence for real hardware.
+          A Wi-Fi password is sent only in a JSON body. The browser clears its password field on
+          submit or when the dialog is dismissed. The daemon disables request logging, returns
+          generic validation messages, and excludes secrets from snapshots and events. The simulator
+          validates against fictional fixtures. For live connections peakd passes the password to
+          its helper over an anonymous pipe. The helper sends it directly to NetworkManager in a
+          volatile profile scoped to the launching Linux user. Peak OS stores no live Wi-Fi
+          passwords.
         </p>
         <h2>Live developer session</h2>
         <p>
           The interactive daemon creates a random credential for its lifetime and presents it on the
           local terminal. Firefox submits it through HTTP Basic authentication on loopback. The
-          same-origin bootstrap then creates a scoped session cookie. The live provider
-          independently refuses radio, connection, and profile changes. NetworkManager retains its
-          existing authorization policy for <code>RequestScan</code>; peakd leaves interactive D-Bus
-          authorization disabled.
+          same-origin bootstrap then creates a scoped session cookie. The live provider refuses
+          radio and profile changes in both modes. NetworkManager enforces its existing permissions
+          for
+          <code>RequestScan</code> and <code>AddAndActivateConnection2</code>. Peak OS uses the
+          unprivileged desktop user and requests no interactive Polkit authorization. A temporary
+          connection is bound to the helper's private D-Bus client, so cancelling, disconnecting, or
+          stopping peakd ends that activation.
         </p>
         <h2>Threat model and known limitations</h2>
         <p>
@@ -108,8 +113,8 @@
         <p>
           The HTTP service uses plain loopback HTTP. The developer credential proves access to the
           launching terminal. A packaged system needs an authenticated OS session and narrowly
-          scoped Polkit actions before it enables Wi-Fi configuration changes. The service exposes
-          only its typed Wi-Fi API.
+          scoped Polkit actions for persistent Wi-Fi configuration changes. The service exposes only
+          its typed Wi-Fi API.
         </p>
       </main>
     </div>

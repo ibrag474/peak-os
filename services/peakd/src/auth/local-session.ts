@@ -5,9 +5,13 @@ import { ApiError } from '../errors.ts';
 import { input } from '../validation.ts';
 import { emptyRequest } from '@peak-os/contracts';
 
-type Permission = 'wifi:read' | 'wifi:scan' | 'wifi:manage';
-const mockPermissions = new Set<Permission>(['wifi:read', 'wifi:scan', 'wifi:manage']);
-const livePermissions = new Set<Permission>(['wifi:read', 'wifi:scan']);
+type Permission = 'wifi:read' | 'wifi:scan' | 'wifi:connect' | 'wifi:manage';
+const mockPermissions = new Set<Permission>([
+  'wifi:read',
+  'wifi:scan',
+  'wifi:connect',
+  'wifi:manage',
+]);
 const liveRealm = 'Basic realm="Peak OS live Wi-Fi", charset="UTF-8"';
 
 const hash = (value: string) => createHash('sha256').update(value).digest();
@@ -23,9 +27,14 @@ export function installLocalSession(
   app: FastifyInstance,
   origins: readonly string[],
   livePassword?: string,
+  liveConnect = false,
 ) {
   const credential = livePassword && hash(Buffer.from('peak:' + livePassword).toString('base64'));
-  const permissions = credential ? livePermissions : mockPermissions;
+  const permissions = credential
+    ? new Set<Permission>(
+        liveConnect ? ['wifi:read', 'wifi:scan', 'wifi:connect'] : ['wifi:read', 'wifi:scan'],
+      )
+    : mockPermissions;
 
   function authenticates(request: FastifyRequest): boolean {
     const basic = request.headers.authorization?.match(/^Basic ([A-Za-z0-9+/=]+)$/i)?.[1];
@@ -114,10 +123,7 @@ export function installLocalSession(
       const session = token && sessions.get(token);
       if (!session || session.expires <= Date.now()) throw new ApiError('UNAUTHORIZED', 401);
       if (!session.permissions.has(permission)) {
-        throw new ApiError(
-          credential && permission === 'wifi:manage' ? 'READ_ONLY' : 'FORBIDDEN',
-          403,
-        );
+        throw new ApiError(credential ? 'READ_ONLY' : 'FORBIDDEN', 403);
       }
       return session.expires;
     };

@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { API, APP_HEADER, SETTINGS_APP, WIFI_API, wifiState } from '@peak-os/contracts';
 import { createApp } from '../src/app.ts';
+import { ApiError } from '../src/errors.ts';
+import type { Activate } from '../src/modules/wifi/providers/network-manager/activation.ts';
 import {
   BusError,
   readReply,
@@ -25,6 +27,7 @@ function fixtures() {
     wlan: true,
     paths: [apPath(1), apPath(2), apPath(3), apPath(4), apPath(5), apPath(6)],
     connected: apPath(1),
+    activePath: root + '/ActiveConnection/1',
     ipv4: 0,
     ipv6: 0,
   };
@@ -57,7 +60,8 @@ function fixtures() {
       path === wifiDevice
         ? {
             DeviceType: field('u', 2),
-            State: field('u', 100),
+            State: field('u', values.connected === '/' ? 30 : 100),
+            ActiveConnection: field('o', values.activePath),
             Managed: field('b', true),
             Ip4Connectivity: field('u', values.ipv4),
             Ip6Connectivity: field('u', values.ipv6),
@@ -240,18 +244,184 @@ describe('NetworkManager scanning', () => {
   it('rejects all configuration operations at the hardware boundary', async () => {
     const { bus } = fixtures();
     provider = await NetworkManagerProvider.start(bus, scanOptions);
-    for (const method of [
-      'setEnabled',
-      'connect',
-      'disconnect',
-      'forget',
-      'updateProfile',
-      'cancel',
-    ] as const) {
-      expect(() => provider?.[method]()).toThrow(expect.objectContaining({ code: 'READ_ONLY' }));
+    const api = provider;
+    const mutations = [
+      () => api.setEnabled(),
+      () => api.connect({ networkId: 'stale' }),
+      () => api.cancel('unowned'),
+      () => api.disconnect(),
+      () => api.forget(),
+      () => api.updateProfile(),
+    ];
+    for (const mutate of mutations) {
+      expect(mutate).toThrow(expect.objectContaining({ code: 'READ_ONLY' }));
     }
     expect(bus.scan).not.toHaveBeenCalled();
   });
+});
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (error: Error) => void;
+  const promise = new Promise<T>((success, failure) => {
+    resolve = success;
+    reject = failure;
+  });
+  return { promise, resolve, reject };
+}
+
+function connectionFixture() {
+  const { bus, values } = fixtures();
+  const connected = deferred<string>();
+  const closed = deferred<void>();
+  const stop = vi.fn(() => closed.resolve());
+  const activate = vi.fn<Activate>(() => ({
+    connected: connected.promise,
+    closed: closed.promise,
+    stop,
+  }));
+  const options = { ...scanOptions, activate, connectTimeoutMs: 300 };
+  return { bus, values, options, activate, connected, closed, stop };
+}
+
+describe('temporary NetworkManager connections', () => {
+  it('joins a secured AP and allows disconnect only for the activation Peak OS owns', async () => {
+    vi.useFakeTimers();
+    const { bus, values, options, activate, connected, stop } = connectionFixture();
+    provider = await NetworkManagerProvider.start(bus, options);
+    const api = provider;
+    expect(api.getState()).toMatchObject({
+      canConnect: true,
+      canDisconnect: false,
+      canManage: false,
+    });
+    expect(() => api.disconnect()).toThrow(expect.objectContaining({ code: 'READ_ONLY' }));
+    const point = api.getState().networks.find(({ security }) => security === 'wpa2-personal')!;
+    const password = 'fictional test passphrase';
+    const { operationId } = api.connect({ networkId: point.id, password });
+    expect(activate).toHaveBeenCalledWith(
+      operationId,
+      wifiDevice,
+      {
+        path: apPath(3),
+        ssid: Array.from(Buffer.from(point.ssid)),
+        network: point,
+        flags: [1, 0, 0x100],
+      },
+      password,
+    );
+    expect(() => api.scan()).toThrow(expect.objectContaining({ code: 'CONFLICT' }));
+    const ownPath = root + '/ActiveConnection/2';
+    connected.resolve(ownPath);
+    values.connected = apPath(3);
+    await vi.advanceTimersByTimeAsync(70);
+    expect(api.getState().operations).toEqual([
+      { id: operationId, kind: 'connect', networkId: point.id },
+    ]);
+    values.activePath = ownPath;
+    await vi.advanceTimersByTimeAsync(50);
+    const state = wifiState.parse(api.getState());
+    expect(state).toMatchObject({
+      canDisconnect: true,
+      profiles: [],
+      connection: { network: point, profileId: null },
+      recentOperations: [{ id: operationId, result: { status: 'success' } }],
+    });
+    expect(JSON.stringify(state)).not.toContain(password);
+    expect(JSON.stringify(state)).not.toContain(root);
+    expect(stop).not.toHaveBeenCalled();
+    api.disconnect();
+    expect(stop).toHaveBeenCalledOnce();
+    expect(api.getState().canDisconnect).toBe(false);
+    values.connected = '/';
+    await vi.advanceTimersByTimeAsync(5);
+    expect(api.getState().connection).toBeNull();
+  });
+
+  it('rejects invalid credentials, stale ids, unsupported security and persistence before activation', async () => {
+    const { bus, options, activate } = connectionFixture();
+    provider = await NetworkManagerProvider.start(bus, options);
+    const api = provider;
+    const state = api.getState();
+    const personal = state.networks.find(({ security }) => security === 'wpa2-personal')!;
+    const unsupported = state.networks.find(({ security }) => security === 'unsupported')!;
+    expect(() => api.connect({ networkId: 'stale' })).toThrow(
+      expect.objectContaining({ code: 'NETWORK_NOT_FOUND' }),
+    );
+    expect(() => api.connect({ networkId: unsupported.id })).toThrow(
+      expect.objectContaining({ code: 'UNSUPPORTED_SECURITY' }),
+    );
+    expect(() => api.connect({ networkId: personal.id, password: 'bad' })).toThrow(
+      expect.objectContaining({ code: 'INVALID_WIFI_PASSWORD' }),
+    );
+    expect(() =>
+      api.connect({ networkId: personal.id, password: 'a'.repeat(64), autoConnect: true }),
+    ).toThrow(expect.objectContaining({ code: 'READ_ONLY' }));
+    expect(activate).not.toHaveBeenCalled();
+  });
+
+  it.each(['AUTHENTICATION_FAILED', 'CONNECTION_DENIED', 'NETWORK_NOT_FOUND'] as const)(
+    'reports %s and tears down the rejected attempt',
+    async (code) => {
+      vi.useFakeTimers();
+      const { bus, options, connected, stop } = connectionFixture();
+      provider = await NetworkManagerProvider.start(bus, options);
+      const point = provider
+        .getState()
+        .networks.find(({ security }) => security === 'wpa3-personal')!;
+      const { operationId } = provider.connect({
+        networkId: point.id,
+        password: 'fictional password',
+      });
+      connected.reject(new ApiError(code, 409));
+      await vi.advanceTimersByTimeAsync(5);
+      expect(provider.getState().recentOperations[0]).toMatchObject({
+        id: operationId,
+        result: { status: 'failed', code },
+      });
+      expect(stop).toHaveBeenCalledOnce();
+    },
+  );
+
+  it.each(['cancel', 'timeout', 'close'] as const)(
+    'cleans up an open network attempt on %s and ignores late signals',
+    async (mode) => {
+      vi.useFakeTimers();
+      const { bus, values, options, activate, connected, stop } = connectionFixture();
+      values.connected = '/';
+      provider = await NetworkManagerProvider.start(bus, options);
+      const api = provider;
+      const point = api.getState().networks.find(({ security }) => security === 'open')!;
+      const { operationId } = api.connect({ networkId: point.id });
+      expect(activate).toHaveBeenCalledWith(
+        operationId,
+        wifiDevice,
+        expect.objectContaining({ path: apPath(2) }),
+        undefined,
+      );
+      if (mode === 'cancel') {
+        expect(() => api.cancel('other')).toThrow(
+          expect.objectContaining({ code: 'OPERATION_NOT_FOUND' }),
+        );
+        api.cancel(operationId);
+      } else if (mode === 'close') {
+        api.close();
+      } else {
+        await vi.advanceTimersByTimeAsync(301);
+      }
+      connected.resolve(values.activePath);
+      await vi.advanceTimersByTimeAsync(70);
+      expect(stop).toHaveBeenCalledOnce();
+      expect(api.getState().canDisconnect).toBe(false);
+      if (mode !== 'close') {
+        expect(api.getState().recentOperations[0]?.result).toEqual(
+          mode === 'cancel'
+            ? { status: 'cancelled' }
+            : { status: 'failed', code: 'CONNECTION_TIMEOUT' },
+        );
+      }
+    },
+  );
 });
 
 describe('live local session', () => {
@@ -302,6 +472,91 @@ describe('live local session', () => {
       const scan = await app.inject({ method: 'POST', url: WIFI_API + '/scan', headers: session });
       expect(scan.statusCode).toBe(202);
       expect(bus.scan).toHaveBeenCalledOnce();
+    } finally {
+      await app.close();
+    }
+  });
+});
+
+describe('connection permissions', () => {
+  it('permits only authenticated same-origin join and cancel, with radio and saved profiles denied', async () => {
+    const { bus, options, activate, stop } = connectionFixture();
+    provider = await NetworkManagerProvider.start(bus, options);
+    const origin = 'http://127.0.0.1:3800';
+    const headers = { host: '127.0.0.1:3800', origin, [APP_HEADER]: SETTINGS_APP };
+    const livePassword = 'fictional-test-credential';
+    const authorization = 'Basic ' + Buffer.from('peak:' + livePassword).toString('base64');
+    const app = createApp({ provider, origins: [origin], livePassword });
+    const network = provider
+      .getState()
+      .networks.find(({ security }) => security === 'wpa2-personal')!;
+    const password = 'fictional Wi-Fi passphrase';
+    const payload = { networkId: network.id, password };
+    try {
+      const url = WIFI_API + '/connect';
+      expect(
+        (await app.inject({ method: 'POST', url, headers: { ...headers, authorization }, payload }))
+          .statusCode,
+      ).toBe(401);
+      const paired = await app.inject({
+        method: 'POST',
+        url: API + '/session',
+        headers: { ...headers, authorization },
+      });
+      const cookie = String(paired.headers['set-cookie']).split(';')[0]!;
+      const session = { ...headers, cookie };
+      expect(
+        (
+          await app.inject({
+            method: 'POST',
+            url,
+            headers: { ...session, origin: 'https://other.invalid' },
+            payload,
+          })
+        ).statusCode,
+      ).toBe(403);
+      expect(
+        (
+          await app.inject({
+            method: 'POST',
+            url,
+            headers: { ...session, [APP_HEADER]: 'other-app' },
+            payload,
+          })
+        ).statusCode,
+      ).toBe(403);
+      expect(
+        (
+          await app.inject({
+            method: 'PUT',
+            url: WIFI_API + '/radio',
+            headers: session,
+            payload: { enabled: false },
+          })
+        ).statusCode,
+      ).toBe(403);
+      expect(
+        (
+          await app.inject({
+            method: 'DELETE',
+            url: WIFI_API + '/profiles/71533637-2474-4984-8e10-f71acd78e765',
+            headers: session,
+          })
+        ).statusCode,
+      ).toBe(403);
+      expect(activate).not.toHaveBeenCalled();
+      const result = await app.inject({ method: 'POST', url, headers: session, payload });
+      expect(result.statusCode).toBe(202);
+      expect(activate).toHaveBeenCalledOnce();
+      expect(result.body).not.toContain(password);
+      const cancelled = await app.inject({
+        method: 'DELETE',
+        url: WIFI_API + '/operations/' + result.json().operationId,
+        headers: session,
+      });
+      expect(cancelled.statusCode).toBe(200);
+      expect(cancelled.body).not.toContain(password);
+      expect(stop).toHaveBeenCalledOnce();
     } finally {
       await app.close();
     }

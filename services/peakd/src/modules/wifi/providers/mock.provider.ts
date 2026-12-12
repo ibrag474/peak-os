@@ -56,6 +56,8 @@ class MockWifiProvider implements WifiProvider {
       revision: 0,
       provider: this.kind,
       canManage: true,
+      canConnect: true,
+      canDisconnect: true,
       canScan: true,
       providerAvailable: true,
       adapter: fixture.adapter,

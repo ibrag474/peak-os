@@ -6,7 +6,8 @@ export const DEV_PORT = 5173;
 
 export function loadConfig(env: NodeJS.ProcessEnv) {
   const development = env.PEAK_MODE === 'development';
-  const live = env.PEAK_MODE === 'system';
+  const liveConnect = env.PEAK_MODE === 'system-connect';
+  const live = env.PEAK_MODE === 'system' || liveConnect;
   if (env.PEAK_MODE && !development && !live) throw new Error('Unsupported PEAK_MODE.');
   const configuredProvider = env.PEAK_WIFI_PROVIDER;
   if (
@@ -25,6 +26,7 @@ export function loadConfig(env: NodeJS.ProcessEnv) {
   return {
     development,
     live,
+    liveConnect,
     origins: [
       `http://${HOST}:${PORT}`,
       `http://localhost:${PORT}`,

@@ -12,6 +12,7 @@ import styles from '../WifiPage.module.css';
 export function JoinDialog({
   network,
   profile,
+  temporary = false,
   busy,
   pending,
   result,
@@ -21,6 +22,7 @@ export function JoinDialog({
 }: {
   network: Network;
   profile?: Profile;
+  temporary?: boolean;
   busy: boolean;
   pending: boolean;
   result?: CompletedOperation['result'];
@@ -45,7 +47,7 @@ export function JoinDialog({
         onSubmit={(event) => {
           event.preventDefault();
           if (busy || pending) return;
-          onSubmit(requiresPassword ? password : undefined, automatic);
+          onSubmit(requiresPassword ? password : undefined, !temporary && automatic);
           setPassword('');
         }}
       >
@@ -59,19 +61,28 @@ export function JoinDialog({
             maxLength={128}
             required
             readOnly={busy || pending}
-            aria-invalid={result?.status === 'failed' && result.code === 'INCORRECT_PASSWORD'}
+            aria-invalid={
+              result?.status === 'failed' &&
+              ['INCORRECT_PASSWORD', 'AUTHENTICATION_FAILED'].includes(result.code)
+            }
             aria-describedby={message ? 'join-error' : undefined}
           />
         )}
-        <div className={styles.autoRow}>
-          <span>Connect automatically</span>
-          <Switch
-            label="Connect automatically"
-            checked={automatic}
-            onCheckedChange={setAutomatic}
-            disabled={busy || pending}
-          />
-        </div>
+        {temporary ? (
+          <p className={styles.meta}>
+            This connection lasts until you disconnect or stop the Wi-Fi service.
+          </p>
+        ) : (
+          <div className={styles.autoRow}>
+            <span>Connect automatically</span>
+            <Switch
+              label="Connect automatically"
+              checked={automatic}
+              onCheckedChange={setAutomatic}
+              disabled={busy || pending}
+            />
+          </div>
+        )}
         {message && (
           <p className={styles.errorText} role="alert" id="join-error">
             {message}

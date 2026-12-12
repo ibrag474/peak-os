@@ -19,6 +19,9 @@ vi.mock('./hooks/useWifi', () => ({ useWifi: () => stream }));
 vi.mock('../../services/wifi-api', () => ({
   wifiApi: {
     setEnabled: vi.fn().mockResolvedValue(undefined),
+    connect: vi.fn().mockResolvedValue({ operationId: '4bf591e3-627e-4d35-a35f-2ce25f2ee07e' }),
+    disconnect: vi.fn().mockResolvedValue(undefined),
+    cancel: vi.fn().mockResolvedValue(undefined),
     scan: vi.fn().mockResolvedValue({ operationId: '4bf591e3-627e-4d35-a35f-2ce25f2ee07e' }),
   },
   WifiApiError: class extends Error {},
@@ -36,6 +39,8 @@ const fixture: WifiState = {
   revision: 1,
   provider: 'mock',
   canManage: true,
+  canConnect: true,
+  canDisconnect: true,
   canScan: true,
   providerAvailable: true,
   adapter: 'available',
@@ -97,7 +102,13 @@ describe('Wi-Fi settings', () => {
 
   it('allows real scans and reports denial while leaving connection and radio controls read-only', async () => {
     stream.status = 'online';
-    stream.state = { ...fixture, provider: 'network-manager', canManage: false };
+    stream.state = {
+      ...fixture,
+      provider: 'network-manager',
+      canManage: false,
+      canConnect: false,
+      canDisconnect: false,
+    };
     const { rerender } = render(<WifiPage query="" />);
     expect(screen.getByText('Live Wi-Fi · Scan only')).toBeInTheDocument();
     expect(screen.getByRole('switch', { name: 'Wi-Fi' })).toBeDisabled();
@@ -121,6 +132,51 @@ describe('Wi-Fi settings', () => {
     };
     rerender(<WifiPage query="" />);
     expect(screen.getByRole('alert')).toHaveTextContent(/did not authorize scanning/);
+  });
+
+  it('offers temporary connections with no auto-connect or system connection controls', async () => {
+    stream.status = 'online';
+    const live: WifiState = {
+      ...fixture,
+      provider: 'network-manager',
+      canManage: false,
+      canConnect: true,
+      canDisconnect: false,
+    };
+    stream.state = live;
+    const user = userEvent.setup();
+    const { rerender } = render(<WifiPage query="" />);
+    expect(screen.getByText('Live Wi-Fi · Temporary connections')).toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: 'Wi-Fi' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Connect to Cedar House' }));
+    expect(screen.queryByRole('switch', { name: 'Connect automatically' })).not.toBeInTheDocument();
+    expect(screen.getByText(/This connection lasts/)).toBeInTheDocument();
+    await user.type(screen.getByLabelText('Wi-Fi password'), 'temporary-key');
+    await user.click(screen.getByRole('button', { name: 'Connect' }));
+    expect(wifiApi.connect).toHaveBeenCalledWith({
+      networkId: network.id,
+      password: 'temporary-key',
+      autoConnect: false,
+    });
+    expect(screen.getByLabelText('Wi-Fi password')).toHaveValue('');
+    await user.click(screen.getByRole('button', { name: 'Cancel connection' }));
+    stream.state = {
+      ...live,
+      connection: {
+        network,
+        profileId: null,
+        connectivity: 'unknown',
+        ipAddress: null,
+        macAddress: null,
+      },
+    };
+    rerender(<WifiPage query="" />);
+    await user.click(screen.getByRole('button', { name: 'Details for Cedar House' }));
+    expect(screen.queryByRole('button', { name: 'Disconnect' })).not.toBeInTheDocument();
+    stream.state = { ...stream.state, canDisconnect: true };
+    rerender(<WifiPage query="" />);
+    await user.click(screen.getByRole('button', { name: 'Disconnect' }));
+    expect(wifiApi.disconnect).toHaveBeenCalledOnce();
   });
 
   it('shows radio, scanning, and adapter states', () => {

@@ -63,8 +63,10 @@
         </p>
         <p>
           Live mode requires the local terminal credential before issuing a cookie. Live sessions
-          can read state, subscribe to events, and start scans. Configuration endpoints require
-          <code>wifi:manage</code>, available in the simulator.
+          can read state, subscribe to events, and start scans. Connect, cancel, and disconnect
+          require <code>wifi:connect</code> from the simulator or the opt-in live connection
+          runtime. Live disconnect applies to a Peak OS temporary connection. Radio and profile
+          changes require <code>wifi:manage</code>, available in the simulator.
         </p>
         <table>
           <thead>
@@ -99,7 +101,8 @@
               <td><code>POST /connect</code></td>
               <td>
                 String <code>networkId</code>, optional 1–128 character <code>password</code> and
-                boolean <code>autoConnect</code>
+                boolean <code>autoConnect</code>. In live mode omit <code>autoConnect</code> or pass
+                <code>false</code>.
               </td>
               <td>202 operation ID</td>
             </tr>
@@ -141,6 +144,8 @@
   "revision": 8,
   "provider": "mock",
   "canManage": true,
+  "canConnect": true,
+  "canDisconnect": true,
   "canScan": true,
   "providerAvailable": true,
   "adapter": "available",
@@ -159,11 +164,12 @@
           network, profile UUID, IP and MAC addresses, and <code>connectivity</code> of
           <code>internet</code>, <code>limited</code>, <code>captive</code>, or
           <code>unknown</code>. Address fields can be null when unavailable. The live provider uses
-          a null profile UUID and exposes an empty profiles list. Use <code>canManage</code> and
-          <code>canScan</code> to decide which actions to offer, and
-          <code>providerAvailable</code> to distinguish live data from the most recent available
-          snapshot. Adapter values are <code>available</code>, <code>missing</code>, and
-          <code>blocked</code>. Definitions live in <code>packages/contracts/src/index.ts</code>.
+          a null profile UUID and exposes an empty profiles list. Use <code>canScan</code>,
+          <code>canConnect</code>, <code>canDisconnect</code>, and <code>canManage</code> to
+          identify available actions, and <code>providerAvailable</code> to distinguish live data
+          from the most recent available snapshot. Adapter values are <code>available</code>,
+          <code>missing</code>, and <code>blocked</code>. Definitions live in
+          <code>packages/contracts/src/index.ts</code>.
         </p>
         <h2>Events and asynchronous work</h2>
         <pre><code>event: wifi-state
@@ -188,7 +194,8 @@ data: {"instanceId":"4bf591e3-627e-4d35-a35f-2ce25f2ee07e","revision":9}
         <ul>
           <li>
             <strong>400, 413, or 415</strong> <code>INVALID_REQUEST</code> for invalid input,
-            oversized bodies, or unsupported media types.
+            oversized bodies, or unsupported media types. Live password format errors return HTTP
+            400 with <code>INVALID_WIFI_PASSWORD</code>.
           </li>
           <li>
             <strong>401 or 403</strong> <code>UNAUTHORIZED</code>, <code>FORBIDDEN</code>, or
@@ -207,7 +214,9 @@ data: {"instanceId":"4bf591e3-627e-4d35-a35f-2ce25f2ee07e","revision":9}
             <code>INTERNAL_ERROR</code>.
           </li>
           <li>
-            <strong>Operation result</strong> <code>INCORRECT_PASSWORD</code>,
+            <strong>Operation result</strong> <code>INCORRECT_PASSWORD</code> (simulated),
+            <code>AUTHENTICATION_FAILED</code> or <code>CONNECTION_DENIED</code> (live),
+            <code>NETWORK_NOT_FOUND</code> (an access point vanished during live activation),
             <code>CONNECTION_FAILED</code>, <code>CONNECTION_TIMEOUT</code>,
             <code>SCAN_DENIED</code>, <code>SCAN_FAILED</code>, or <code>SCAN_TIMEOUT</code>. A
             provider outage uses <code>PROVIDER_UNAVAILABLE</code> as an operation result or HTTP

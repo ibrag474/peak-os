@@ -22,6 +22,7 @@ export function registerWifiRoutes(
   const read = requirePermission('wifi:read');
   const scan = requirePermission('wifi:scan');
   const write = requirePermission('wifi:manage');
+  const join = requirePermission('wifi:connect');
   app.addHook('preClose', async () => events.close());
 
   function validateEmpty(request: FastifyRequest) {
@@ -50,17 +51,17 @@ export function registerWifiRoutes(
     return wifi.setEnabled(input(radioRequest, request.body).enabled);
   });
   app.post(WIFI_API + '/connect', async (request, reply) => {
-    await write(request);
+    await join(request);
     input(emptyRequest, request.query);
     return reply.code(202).send(wifi.connect(input(connectRequest, request.body)));
   });
   app.delete(WIFI_API + '/operations/:id', async (request) => {
-    await write(request);
+    await join(request);
     validateEmpty(request);
     return wifi.cancel(input(operationParams, request.params).id);
   });
   app.post(WIFI_API + '/disconnect', async (request) => {
-    await write(request);
+    await join(request);
     validateEmpty(request);
     return wifi.disconnect();
   });

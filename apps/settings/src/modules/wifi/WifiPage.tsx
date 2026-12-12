@@ -55,7 +55,28 @@ export function WifiPage({ query }: { query: string }) {
   const canManage = Boolean(online && state?.providerAvailable && state.canManage);
   const canScan = Boolean(online && state?.providerAvailable && state.canScan);
   const scanResult = state?.recentOperations.find(({ id }) => id === scanAttempt)?.result;
-  const canConnect = Boolean(canManage && state?.enabled && !connecting);
+  const live = state?.provider === 'network-manager';
+  const canConnect = Boolean(
+    online &&
+    state?.providerAvailable &&
+    state.canConnect &&
+    state.enabled &&
+    (!live || state.canScan) &&
+    !connecting &&
+    !scanning,
+  );
+  const canDisconnect = Boolean(
+    online &&
+    state?.providerAvailable &&
+    state.canDisconnect &&
+    !connecting &&
+    (!live || !scanning),
+  );
+  const runtime = live
+    ? state?.canConnect
+      ? 'Live Wi-Fi · Temporary connections'
+      : 'Live Wi-Fi · Scan only'
+    : 'Simulated Wi-Fi';
   const selectedNetwork = state?.networks.find(({ id }) => id === selection?.networkId);
   const selectedProfile = state?.profiles.find(
     ({ networkId }) => networkId === selection?.networkId,
@@ -147,12 +168,12 @@ export function WifiPage({ query }: { query: string }) {
       ? 'Check that your Wi-Fi adapter is connected.'
       : state?.adapter === 'blocked'
         ? 'Use the hardware switch or wireless key to enable Wi-Fi.'
-        : state?.canManage === false
-          ? state.enabled
-            ? 'Discover nearby networks.'
-            : 'Use your operating system to turn on Wi-Fi.'
-          : state?.enabled
+        : state?.enabled
+          ? state.canConnect
             ? 'Discover and connect to nearby networks.'
+            : 'Discover nearby networks.'
+          : live
+            ? 'Use your operating system to turn on Wi-Fi.'
             : 'Turn on Wi-Fi to discover nearby networks.';
 
   return (
@@ -162,11 +183,7 @@ export function WifiPage({ query }: { query: string }) {
           <Wifi size={25} aria-hidden="true" />
         </span>
         <h1 tabIndex={-1}>Wi-Fi</h1>
-        {state && (
-          <span className={styles.runtime}>
-            {state.provider === 'mock' ? 'Simulated Wi-Fi' : 'Live Wi-Fi · Scan only'}
-          </span>
-        )}
+        {state && <span className={styles.runtime}>{runtime}</span>}
       </header>
 
       {status === 'unavailable' && (
@@ -288,7 +305,7 @@ export function WifiPage({ query }: { query: string }) {
                       </div>
                       <Button
                         variant="ghost"
-                        disabled={!canManage || busy}
+                        disabled={!state.canConnect || !online || busy}
                         onClick={() => {
                           void run(() => wifiApi.cancel(connecting.id), 'page');
                         }}
@@ -327,7 +344,7 @@ export function WifiPage({ query }: { query: string }) {
                   <Button
                     className={styles.scanButton}
                     variant="ghost"
-                    disabled={!canScan || scanning || busy}
+                    disabled={!canScan || scanning || (live && Boolean(connecting)) || busy}
                     onClick={() => {
                       setScanAttempt(undefined);
                       void run(wifiApi.scan, 'page', ({ operationId }) =>
@@ -354,7 +371,7 @@ export function WifiPage({ query }: { query: string }) {
                       network={network}
                       locked={!canConnect || busy}
                       onDetails={() => show(network, 'details')}
-                      onJoin={state.canManage ? () => show(network, 'join') : undefined}
+                      onJoin={state.canConnect ? () => show(network, 'join') : undefined}
                     />
                   ))
                 ) : (
@@ -384,6 +401,7 @@ export function WifiPage({ query }: { query: string }) {
             }
           }
           profile={selectedProfile}
+          temporary={live}
           busy={busy}
           pending={Boolean(online && joinOperation)}
           result={result}
@@ -414,7 +432,9 @@ export function WifiPage({ query }: { query: string }) {
           connection={selectedConnection}
           canConnect={canConnect}
           canManage={canManage}
-          readOnly={state?.canManage === false}
+          showConnect={Boolean(state?.canConnect)}
+          showDisconnect={Boolean(state?.canDisconnect)}
+          canDisconnect={canDisconnect}
           busy={busy}
           error={dialogError}
           onClose={() => select(undefined)}

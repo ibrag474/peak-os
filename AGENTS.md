@@ -32,13 +32,14 @@ must work offline.
   targets, and layouts for desktop, tablet, and narrow screens.
 - Implement hardware access behind typed providers. Fail visibly when a
   configured provider cannot start. Keep NetworkManager on system D-Bus
-  and use scoped Polkit authorization for future real mutations.
+  and use scoped Polkit authorization for real mutations.
 
 ## Workflow
 
 - Use `npm install` and `npm run dev` for the mock stack. Use `npm run build`
   and `npm run start` for the compiled mock stack. Run `npm run dev:system`
-  from a Linux terminal for authenticated, scan-only NetworkManager development.
+  from a Linux terminal for authenticated NetworkManager scanning. Add
+  `-- --connect` for explicitly enabled temporary connections.
 - Run relevant `npm run typecheck`, `npm run lint`, `npm run test`, and
   `npm run test:e2e` checks before finishing. Run `npm run format` as needed.
   Keep tests deterministic and independent of real hardware.
@@ -63,5 +64,7 @@ is available.
 
 0.1 establishes the monorepo, daemon, Settings layout, and offline Help.
 0.2 implements simulated Wi-Fi. 0.3 adds live NetworkManager discovery and
-scanning through narrow system D-Bus calls. Keep the live session scan-only.
+scanning through narrow system D-Bus calls. 0.4 adds temporary open and
+Personal Wi-Fi connections with a separate live permission. Keep real saved
+profiles and radio configuration outside these developer modes.
 See `docs/roadmap.html` for later milestones.

@@ -101,6 +101,21 @@ npm run start</code></pre>
           and that the Wi-Fi radio is enabled. If peakd cannot access the system bus, start it from
           the host desktop session.
         </p>
+        <h2>Try a temporary live Wi-Fi connection</h2>
+        <p>
+          Use the same Linux desktop session with NetworkManager, <code>/usr/bin/python3</code>,
+          <code>python3-dbus</code>, and <code>python3-gi</code> (including GLib). Joining can
+          interrupt your existing wireless connection. Use a test access point and keep another way
+          to reach the network if you need it.
+        </p>
+        <pre><code>npm run dev:system -- --connect</code></pre>
+        <p>
+          Sign in with the new terminal credential. Select an open, WPA2 Personal, or WPA3 Personal
+          network and choose <strong>Connect</strong>. Enter that network's password if prompted.
+          You can cancel while connecting or disconnect through <strong>Details</strong>. Stopping
+          peakd also ends temporary connections it created. If authorization is denied, use your
+          active, unprivileged desktop session and check its existing NetworkManager permissions.
+        </p>
         <h2>Work offline</h2>
         <p>
           Once dependencies are installed and the app is built, Settings and the simulated service

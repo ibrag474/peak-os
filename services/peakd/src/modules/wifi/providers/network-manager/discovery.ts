@@ -18,6 +18,13 @@ const addressData = z.array(
   z.record(z.string(), z.object({ type: z.string(), data: z.unknown() })),
 );
 
+export interface AccessPoint {
+  path: string;
+  ssid: number[];
+  flags: [number, number, number];
+  network: Network;
+}
+
 export interface ScanTarget {
   path: string;
   lastScan: number;
@@ -29,6 +36,8 @@ export interface Discovery {
   connection: WifiState['connection'];
   networks: Network[];
   target?: ScanTarget;
+  activePath?: string;
+  accessPoints?: Map<string, AccessPoint>;
 }
 
 function readValue(props: Properties, key: string, type: string): unknown {
@@ -110,7 +119,7 @@ async function findIp(bus: NetworkManagerBus, device: Properties, signal: AbortS
 export function createDiscovery(bus: NetworkManagerBus) {
   const identityKey = randomBytes(32);
 
-  function networkOf(props: Properties): Network | undefined {
+  function networkOf(path: string, props: Properties): AccessPoint | undefined {
     const ssid = ssidBytes.safeParse(readValue(props, 'Ssid', 'ay'));
     const strength = readValue(props, 'Strength', 'y');
     if (
@@ -129,7 +138,16 @@ export function createDiscovery(bus: NetworkManagerBus) {
       .digest('base64url');
     // Keep UI control characters and bidi overrides out of displayed names.
     const name = bytes.toString('utf8').replace(/[\p{Cc}\u202A-\u202E\u2066-\u2069]/gu, '\ufffd');
-    return { id, ssid: name, security, signal: Math.max(0, Math.min(100, strength)) };
+    return {
+      path,
+      ssid: ssid.data,
+      flags: [
+        uint(props, 'Flags') ?? -1,
+        uint(props, 'WpaFlags') ?? -1,
+        uint(props, 'RsnFlags') ?? -1,
+      ],
+      network: { id, ssid: name, security, signal: Math.max(0, Math.min(100, strength)) },
+    };
   }
 
   return async function discover(signal: AbortSignal): Promise<Discovery> {
@@ -155,7 +173,7 @@ export function createDiscovery(bus: NetworkManagerBus) {
 
     const wifi = await optionalRead(bus.wifi(selected.path, signal));
     if (!wifi) return { adapter: 'missing', enabled: false, connection: null, networks: [] };
-    const seen = new Map<string, Network>();
+    const seen = new Map<string, AccessPoint>();
     const accessPoints = z.array(z.string()).safeParse(readValue(wifi, 'AccessPoints', 'ao'));
     const active = text(wifi, 'ActiveAccessPoint', 'o');
     const connected =
@@ -170,10 +188,17 @@ export function createDiscovery(bus: NetworkManagerBus) {
       await Promise.all(
         uniquePaths.slice(i, i + 8).map(async (path) => {
           const ap = await optionalRead(bus.accessPoint(path, signal));
-          const network = ap && networkOf(ap);
-          if (!network) return;
+          const entry = ap && networkOf(path, ap);
+          if (!entry) return;
+          const { network } = entry;
           const previous = seen.get(network.id);
-          if (!previous || previous.signal < network.signal) seen.set(network.id, network);
+          if (
+            !previous ||
+            previous.network.signal < network.signal ||
+            (previous.network.signal === network.signal && path < previous.path)
+          ) {
+            seen.set(network.id, entry);
+          }
           if (path === connected) activeNetwork = network;
         }),
       );
@@ -183,7 +208,9 @@ export function createDiscovery(bus: NetworkManagerBus) {
     return {
       adapter: 'available',
       enabled: true,
-      networks: sortNetworks([...seen.values()]),
+      networks: sortNetworks([...seen.values()].map(({ network }) => network)),
+      accessPoints: seen,
+      activePath: connected ? text(selected.props, 'ActiveConnection', 'o') : undefined,
       connection: activeNetwork
         ? {
             network: activeNetwork,

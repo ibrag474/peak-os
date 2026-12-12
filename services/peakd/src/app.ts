@@ -25,7 +25,12 @@ export function createApp(options: {
     trustProxy: false,
     exposeHeadRoutes: false,
   });
-  const permission = installLocalSession(app, options.origins, options.livePassword);
+  const permission = installLocalSession(
+    app,
+    options.origins,
+    options.livePassword,
+    options.provider.kind === 'network-manager' && options.provider.getState().canConnect,
+  );
   registerWifiRoutes(app, createWifiService(options.provider), permission);
   if (options.assets) registerStaticAssets(app, options.assets === 'all');
   app.addHook('onClose', async () => options.provider.close());

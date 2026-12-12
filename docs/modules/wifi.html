@@ -50,8 +50,8 @@
         <header><h1>Wi-Fi settings</h1></header>
 
         <p class="intro">
-          Wi-Fi Settings supports a full simulated adapter and a scan-only live NetworkManager mode.
-          Association and internet reachability appear separately.
+          Wi-Fi Settings supports simulated hardware, live scanning, and opt-in temporary live
+          connections. Association and internet reachability appear separately.
         </p>
         <h2>Live NetworkManager discovery</h2>
         <p>
@@ -69,6 +69,21 @@
           mode leaves all saved profiles and connection and radio controls to the operating system.
           If NetworkManager goes away, Settings shows the last observed data and resumes discovery
           when service returns.
+        </p>
+        <h2>Temporary live connections</h2>
+        <p>
+          Start with <code>npm run dev:system -- --connect</code> to join an open, WPA2 Personal, or
+          WPA3 Personal network on the selected adapter. A connection result is successful when
+          NetworkManager reports activation and the snapshot shows the corresponding network.
+          NetworkManager handles roaming and immediate replacement of the prior connection on the
+          same adapter. A failed switch or cancellation can leave your device disconnected.
+        </p>
+        <p>
+          Peak OS can disconnect only the connection it started. Temporary connections end on
+          disconnect or when peakd stops. A new join requires a fresh password for secured networks.
+          Known networks and auto-connect remain in the simulator until saved profiles are
+          implemented. NetworkManager's authentication error reporting may not identify an incorrect
+          password separately from other connection failures.
         </p>
         <h2>Simulated workflows</h2>
         <ol>
@@ -189,11 +204,11 @@
         </table>
         <h2>State transitions and limitations</h2>
         <p>
-          Radio-off cancels work and clears nearby networks. An attempted switch keeps the existing
-          connection until the new join succeeds. Cancelling leaves the previous connection intact.
-          Profiles and their IDs remain stable until forgotten or the daemon restarts. Scan results
-          are sorted by signal strength and the interface excludes saved and connected entries from
-          Other networks.
+          In the simulator, radio-off cancels work and clears nearby networks. An attempted switch
+          keeps the existing connection until the new join succeeds. Cancelling leaves the previous
+          connection intact. Profiles and their IDs remain stable until forgotten or the daemon
+          restarts. Scan results are sorted by signal strength and the interface excludes saved and
+          connected entries from Other networks.
         </p>
         <p>
           Incorrect password, connection failure, and timeout are retryable. If peakd is unreachable
@@ -202,8 +217,8 @@
         </p>
         <p>
           Hidden networks, enterprise authentication, static IP, DNS, proxies, hotspots, VPNs,
-          multiple adapters, and MAC randomization configuration are outside this module. A later
-          milestone will add connection management through NetworkManager.
+          multiple adapters, and MAC randomization configuration are outside this module. Real saved
+          profile management is planned for milestone 0.5.
         </p>
       </main>
     </div>

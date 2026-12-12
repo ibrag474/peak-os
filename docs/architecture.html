@@ -156,16 +156,23 @@
         </ol>
         <h2>Linux integration</h2>
         <p>
-          The developer-only NetworkManager provider limits its system D-Bus calls to selected
-          NetworkManager reads and the wireless <code>RequestScan</code> method. Its transport
-          invokes systemd's <code>busctl</code> with fixed argument lists and interprets typed JSON.
-          The provider polls the selected adapter and uses advances in <code>LastScan</code> to
-          complete scan operations. It publishes only changes to the Settings snapshot.
+          The scan transport limits its system D-Bus calls to selected NetworkManager reads and the
+          wireless <code>RequestScan</code> method. Its transport invokes systemd's
+          <code>busctl</code> with fixed argument lists and interprets typed JSON. The provider
+          polls the selected adapter and uses advances in <code>LastScan</code> to complete scan
+          operations. It publishes only changes to the Settings snapshot.
         </p>
         <p>
-          Debian packaging will define the systemd service and unprivileged user. Real connection
-          management requires production session identity, application permissions, and scoped
-          Polkit authorization.
+          In opt-in connection mode peakd starts one small Python D-Bus helper for each join. It
+          checks the selected access point's raw SSID and security flags against the live device,
+          requests a volatile activation, and watches the returned active connection. The helper
+          keeps its private bus client open for the duration of the connection. NetworkManager
+          removes the volatile profile on disconnect.
+        </p>
+        <p>
+          Debian packaging will define the systemd service and unprivileged user. Packaged
+          persistent configuration requires production session identity, application permissions,
+          and scoped Polkit authorization.
         </p>
       </main>
     </div>
