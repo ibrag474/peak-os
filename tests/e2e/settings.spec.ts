@@ -1,0 +1,98 @@
+import { expect, test } from '@playwright/test';
+
+test('manages Wi-Fi through the compiled app and live daemon', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Wi-Fi', exact: true })).toBeVisible();
+  const radio = page.getByRole('switch', { name: 'Wi-Fi', exact: true });
+  await expect(radio).toBeChecked();
+  await radio.click();
+  await expect(page.getByText('Wi-Fi is off')).toBeVisible();
+  await radio.click();
+  await expect(page.getByText('Scanning…')).toBeVisible();
+  await expect(page.getByText('Cedar House')).toBeVisible();
+  await page.getByRole('button', { name: 'Refresh' }).click();
+  await expect(page.getByText('Scanning…')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Refresh' })).toBeEnabled();
+
+  const current = page.getByRole('region', { name: 'Current network' });
+  await page.getByRole('button', { name: 'Connect to Maple Guest' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Connect', exact: true }).click();
+  await expect(current.getByText('Maple Guest')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Connect to Common Ground' }).click();
+  const join = page.getByRole('dialog', { name: 'Join Common Ground' });
+  const password = join.getByLabel('Wi-Fi password');
+  await password.fill('wrong-demo-key');
+  await join.getByRole('button', { name: 'Connect', exact: true }).click();
+  await expect(join.getByRole('alert')).toHaveText(/Incorrect password/);
+  await password.fill('common-demo-24');
+  await join.getByRole('button', { name: 'Show password' }).click();
+  await expect(password).toHaveAttribute('type', 'text');
+  await join.getByRole('button', { name: 'Connect', exact: true }).click();
+  await expect(join).toBeHidden();
+  await expect(current.getByText('Common Ground')).toBeVisible();
+
+  await current.getByRole('button', { name: 'Details for Common Ground' }).click();
+  const details = page.getByRole('dialog', { name: 'Common Ground' });
+  await expect(details.getByText('192.168.42.23')).toBeVisible();
+  await details.getByRole('switch', { name: 'Connect automatically' }).click();
+  await expect(details.getByRole('switch', { name: 'Connect automatically' })).not.toBeChecked();
+  await details.getByRole('button', { name: 'Disconnect' }).click();
+  await expect(details.getByText('Disconnected', { exact: true })).toBeVisible();
+  await details.getByRole('button', { name: 'Connect', exact: true }).click();
+  const savedJoin = page.getByRole('dialog', { name: 'Join Common Ground' });
+  await expect(savedJoin.getByLabel('Wi-Fi password')).toHaveCount(0);
+  await savedJoin.getByRole('button', { name: 'Connect', exact: true }).click();
+  await expect(current.getByText('Common Ground')).toBeVisible();
+  await current.getByRole('button', { name: 'Details for Common Ground' }).click();
+  await details.getByRole('button', { name: 'Forget network…' }).click();
+  await page.getByRole('dialog', { name: 'Forget Common Ground?' }).getByRole('button', { name: 'Forget network', exact: true }).click();
+  await expect(current.getByText('Not connected')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Connect to Common Ground' })).toBeVisible();
+});
+
+test('recovers after the backend becomes reachable', async ({ page }) => {
+  await page.route('**/api/**', (route) => route.abort());
+  await page.goto('/');
+  await expect(page.getByRole('alert')).toHaveText(/Wi-Fi service unavailable/);
+  await page.unroute('**/api/**');
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByRole('switch', { name: 'Wi-Fi', exact: true })).toBeEnabled();
+});
+
+test('fits desktop light, tablet dark, and narrow keyboard navigation', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1360, height: 900 });
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
+  await page.goto('/');
+  const sidebar = page.getByRole('complementary', { name: 'Settings sidebar' });
+  const search = page.getByRole('searchbox');
+  await expect(sidebar).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Other networks' })).toBeVisible();
+  await page.keyboard.press('Tab');
+  await expect(search).toBeFocused();
+  await search.fill('common');
+  await expect(page.getByRole('button', { name: 'Connect to Common Ground' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Connect to Northstar 5G' })).toHaveCount(0);
+  await search.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Wi-Fi', exact: true })).toBeFocused();
+  await page.getByRole('button', { name: 'Clear search' }).click();
+  await page.screenshot({ path: testInfo.outputPath('desktop-light.png'), fullPage: true });
+
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+  await expect(sidebar).toBeVisible();
+  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(21, 26, 36)');
+  await page.screenshot({ path: testInfo.outputPath('tablet-dark.png'), fullPage: true });
+
+  await page.setViewportSize({ width: 360, height: 650 });
+  await expect(sidebar).toBeHidden();
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await expect(search).toBeFocused();
+  await page.getByRole('button', { name: 'Wi-Fi', exact: true }).click();
+  const entry = page.getByRole('button', { name: 'Connect to Common Ground' });
+  await entry.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog', { name: 'Join Common Ground' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(entry).toBeFocused();
+});

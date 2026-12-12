@@ -1,0 +1,116 @@
+// @vitest-environment jsdom
+import '@testing-library/jest-dom/vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { Network, WifiState } from '@peak-os/contracts';
+import { WifiPage } from './WifiPage';
+import { JoinDialog } from './components/JoinDialog';
+import { DetailsDialog } from './components/DetailsDialog';
+import { wifiApi } from '../../services/wifi-api';
+
+const stream = vi.hoisted(() => ({ state: undefined as WifiState | undefined, status: 'loading', retry: vi.fn(), update: vi.fn() }));
+vi.mock('./hooks/useWifi', () => ({ useWifi: () => stream }));
+vi.mock('../../services/wifi-api', () => ({
+  wifiApi: { setEnabled: vi.fn().mockResolvedValue(undefined), scan: vi.fn().mockResolvedValue(undefined) },
+  WifiApiError: class extends Error {},
+}));
+
+const network: Network = { id: 'net_L8dw', ssid: 'Cedar House', signal: 89, security: 'wpa2-personal' };
+const fixture: WifiState = {
+  instanceId: '4bf591e3-627e-4d35-a35f-2ce25f2ee07e', enabled: true, revision: 1, provider: 'mock',
+  adapter: 'available', connection: null, profiles: [], scan: { status: 'idle', lastCompletedAt: null },
+  networks: [network, { id: 'net_Y3bf', ssid: 'Campus', security: 'enterprise', signal: 31 }],
+  operations: [], recentOperations: [],
+};
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+describe('Wi-Fi settings', () => {
+  it('communicates loading and backend recovery actions', async () => {
+    stream.state = undefined;
+    stream.status = 'loading';
+    const { rerender } = render(<WifiPage query="" />);
+    expect(screen.getByRole('status')).toHaveTextContent('Loading Wi-Fi settings');
+    stream.status = 'unavailable';
+    rerender(<WifiPage query="" />);
+    expect(screen.getByRole('alert')).toHaveTextContent('Wi-Fi service unavailable');
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(stream.retry).toHaveBeenCalledOnce();
+  });
+
+  it('uses the keyboard for the radio switch and filters available networks', async () => {
+    stream.state = fixture;
+    stream.status = 'online';
+    const user = userEvent.setup();
+    const { rerender } = render(<WifiPage query="" />);
+    const toggle = screen.getByRole('switch', { name: 'Wi-Fi' });
+    await user.tab();
+    expect(toggle).toHaveFocus();
+    expect(toggle).toBeChecked();
+    await user.keyboard(' ');
+    expect(wifiApi.setEnabled).toHaveBeenCalledWith(false);
+    expect(screen.getByRole('button', { name: 'Connect to Campus' })).toBeDisabled();
+    expect(screen.getByText('Enterprise sign-in unavailable')).toBeInTheDocument();
+    rerender(<WifiPage query="cedar" />);
+    expect(screen.getByRole('button', { name: 'Connect to Cedar House' })).toBeInTheDocument();
+    expect(screen.queryByText('Campus')).not.toBeInTheDocument();
+  });
+
+  it('shows radio, scanning, and adapter states', () => {
+    stream.status = 'online';
+    stream.state = { ...fixture, networks: [], scan: { status: 'scanning', lastCompletedAt: null } };
+    const { rerender } = render(<WifiPage query="" />);
+    expect(screen.getByRole('status')).toHaveTextContent('Scanning');
+    stream.state = { ...fixture, enabled: false };
+    rerender(<WifiPage query="" />);
+    expect(screen.getByText('Wi-Fi is off')).toBeInTheDocument();
+    stream.state = { ...fixture, adapter: 'missing', enabled: false };
+    rerender(<WifiPage query="" />);
+    expect(screen.getByRole('switch', { name: 'Wi-Fi' })).toBeDisabled();
+    expect(screen.getByText('No Wi-Fi adapter')).toBeInTheDocument();
+  });
+});
+
+describe('Wi-Fi dialogs', () => {
+  it('labels the password, toggles visibility, clears the submitted value, and announces a failed join', async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    const close = vi.fn();
+    const controls = { network, busy: false, pending: false, onSubmit, onClose: close };
+    const { rerender } = render(<JoinDialog {...controls} />);
+    const dialog = screen.getByRole('dialog', { name: 'Join Cedar House' });
+    const password = within(dialog).getByLabelText('Wi-Fi password');
+    await user.type(password, 'fictional-key');
+    await user.click(within(dialog).getByRole('button', { name: 'Show password' }));
+    expect(password).toHaveAttribute('type', 'text');
+    await user.click(within(dialog).getByRole('button', { name: 'Connect', exact: true }));
+    expect(onSubmit).toHaveBeenCalledWith('fictional-key', true);
+    expect(password).toHaveValue('');
+    rerender(<JoinDialog {...controls} result={{ status: 'failed', code: 'INCORRECT_PASSWORD' }} />);
+    expect(screen.getByRole('alert')).toHaveTextContent('Incorrect password');
+    await user.keyboard('{Escape}');
+    expect(close).toHaveBeenCalledOnce();
+  });
+
+  it('displays details and asks for confirmation before forgetting', async () => {
+    const profile = { uuid: 'fad81593-be6b-4799-ba6e-1acf1fed8d0d', networkId: network.id, ssid: network.ssid, security: network.security, autoConnect: true };
+    const onForget = vi.fn();
+    const onAutomatic = vi.fn();
+    render(<DetailsDialog network={network} profile={profile} displayNetwork={network} canConnect canManage busy={false}
+      connection={{ network, profileId: profile.uuid, connectivity: 'limited', ipAddress: '192.168.42.23', macAddress: '02:50:45:41:4b:01' }}
+      onClose={vi.fn()} onJoin={vi.fn()} onDisconnect={vi.fn()} onForget={onForget} onAutomatic={onAutomatic} />);
+    expect(screen.getByText('192.168.42.23')).toBeInTheDocument();
+    expect(screen.getByText('No internet access')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('switch', { name: 'Connect automatically' }));
+    expect(onAutomatic).toHaveBeenCalledWith(false);
+    await userEvent.click(screen.getByRole('button', { name: 'Forget network…' }));
+    expect(screen.getByRole('dialog', { name: 'Forget Cedar House?' })).toBeInTheDocument();
+    expect(onForget).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'Forget network', exact: true }));
+    expect(onForget).toHaveBeenCalledOnce();
+  });
+});
