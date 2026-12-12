@@ -7,6 +7,7 @@ const connectivityNames = {
   internet: 'Internet available',
   limited: 'No internet access',
   captive: 'Sign-in required',
+  unknown: 'Status unavailable',
 };
 
 export function DetailsDialog({
@@ -16,6 +17,7 @@ export function DetailsDialog({
   displayNetwork,
   canConnect,
   canManage,
+  readOnly,
   busy,
   error,
   onClose,
@@ -30,6 +32,7 @@ export function DetailsDialog({
   displayNetwork: Pick<Network, 'ssid' | 'security'>;
   canConnect: boolean;
   canManage: boolean;
+  readOnly?: boolean;
   busy: boolean;
   error?: string;
   onClose: () => void;
@@ -111,7 +114,7 @@ export function DetailsDialog({
           />
         </div>
       )}
-      {displayNetwork.security === 'enterprise' && (
+      {!readOnly && displayNetwork.security === 'enterprise' && (
         <p className={styles.meta}>Enterprise sign-in is unavailable.</p>
       )}
       {error && (
@@ -125,7 +128,9 @@ export function DetailsDialog({
             Forget network…
           </Button>
         )}
-        {connection ? (
+        {readOnly ? (
+          <Button onClick={onClose}>Done</Button>
+        ) : connection ? (
           <Button onClick={onDisconnect} disabled={busy || !canConnect}>
             Disconnect
           </Button>
@@ -133,7 +138,12 @@ export function DetailsDialog({
           <Button
             variant="primary"
             onClick={onJoin}
-            disabled={busy || !canConnect || !network || displayNetwork.security === 'enterprise'}
+            disabled={
+              busy ||
+              !canConnect ||
+              !network ||
+              ['enterprise', 'unsupported'].includes(displayNetwork.security)
+            }
           >
             Connect
           </Button>

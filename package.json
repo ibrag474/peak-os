@@ -13,7 +13,7 @@
   ],
   "scripts": {
     "dev": "node scripts/dev.mjs",
-    "dev:system": "node scripts/system-unavailable.mjs",
+    "dev:system": "npm run build && node scripts/dev-system.mjs",
     "build": "npm run build -w @peak-os/contracts && npm run build -w @peak-os/settings && npm run build -w @peak-os/peakd",
     "start": "node services/peakd/dist/server.js",
     "lint": "eslint .",

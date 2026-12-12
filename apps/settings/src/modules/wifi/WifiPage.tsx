@@ -39,6 +39,7 @@ export function WifiPage({ query }: { query: string }) {
   const [busy, setBusy] = useState(false);
   const [pageError, setPageError] = useState<string>();
   const [dialogError, setDialogError] = useState<string>();
+  const [scanAttempt, setScanAttempt] = useState<string>();
 
   const result = attempt && state?.recentOperations.find(({ id }) => id === attempt.id)?.result;
   const connection = state?.connection;
@@ -51,7 +52,9 @@ export function WifiPage({ query }: { query: string }) {
         : undefined;
   const scanning = state?.scan.status === 'scanning';
   const online = status === 'online';
-  const canManage = Boolean(online && state);
+  const canManage = Boolean(online && state?.providerAvailable && state.canManage);
+  const canScan = Boolean(online && state?.providerAvailable && state.canScan);
+  const scanResult = state?.recentOperations.find(({ id }) => id === scanAttempt)?.result;
   const canConnect = Boolean(canManage && state?.enabled && !connecting);
   const selectedNetwork = state?.networks.find(({ id }) => id === selection?.networkId);
   const selectedProfile = state?.profiles.find(
@@ -144,9 +147,13 @@ export function WifiPage({ query }: { query: string }) {
       ? 'Check that your Wi-Fi adapter is connected.'
       : state?.adapter === 'blocked'
         ? 'Use the hardware switch or wireless key to enable Wi-Fi.'
-        : state?.enabled
-          ? 'Discover and connect to nearby networks.'
-          : 'Turn on Wi-Fi to discover nearby networks.';
+        : state?.canManage === false
+          ? state.enabled
+            ? 'Discover nearby networks.'
+            : 'Use your operating system to turn on Wi-Fi.'
+          : state?.enabled
+            ? 'Discover and connect to nearby networks.'
+            : 'Turn on Wi-Fi to discover nearby networks.';
 
   return (
     <div className={styles.page}>
@@ -155,6 +162,11 @@ export function WifiPage({ query }: { query: string }) {
           <Wifi size={25} aria-hidden="true" />
         </span>
         <h1 tabIndex={-1}>Wi-Fi</h1>
+        {state && (
+          <span className={styles.runtime}>
+            {state.provider === 'mock' ? 'Simulated Wi-Fi' : 'Live Wi-Fi · Scan only'}
+          </span>
+        )}
       </header>
 
       {status === 'unavailable' && (
@@ -172,9 +184,18 @@ export function WifiPage({ query }: { query: string }) {
           <LoadingIndicator label="Loading Wi-Fi settings…" />
         </div>
       )}
-      {pageError && (
+      {state && !state.providerAvailable && status !== 'unavailable' && (
+        <div className={styles.notice} role="alert">
+          <CircleAlert size={20} aria-hidden="true" />
+          <div>
+            <strong>Wi-Fi provider unavailable</strong>
+            <p>Settings will retry automatically. These are the last known results.</p>
+          </div>
+        </div>
+      )}
+      {(pageError || scanResult?.status === 'failed') && (
         <p className={styles.errorText} role="alert">
-          {pageError}
+          {pageError ?? (scanResult?.status === 'failed' && errorMessages[scanResult.code])}
         </p>
       )}
 
@@ -242,11 +263,14 @@ export function WifiPage({ query }: { query: string }) {
                       >
                         <Info size={19} aria-hidden="true" />
                       </Button>
-                      {connection.connectivity !== 'internet' && (
+                      {(connection.connectivity === 'limited' ||
+                        connection.connectivity === 'captive') && (
                         <p className={styles.connectivity} role="status">
                           {connection.connectivity === 'limited'
                             ? 'Connected without internet access'
-                            : 'Captive portal detected. This simulated network requires sign-in.'}
+                            : state.provider === 'mock'
+                              ? 'Captive portal detected. This simulated network requires sign-in.'
+                              : 'Captive portal detected. Sign in to this network for internet access.'}
                         </p>
                       )}
                     </SettingsRow>
@@ -303,9 +327,12 @@ export function WifiPage({ query }: { query: string }) {
                   <Button
                     className={styles.scanButton}
                     variant="ghost"
-                    disabled={!canManage || scanning || busy}
+                    disabled={!canScan || scanning || busy}
                     onClick={() => {
-                      void run(wifiApi.scan, 'page');
+                      setScanAttempt(undefined);
+                      void run(wifiApi.scan, 'page', ({ operationId }) =>
+                        setScanAttempt(operationId),
+                      );
                     }}
                   >
                     {scanning ? (
@@ -327,7 +354,7 @@ export function WifiPage({ query }: { query: string }) {
                       network={network}
                       locked={!canConnect || busy}
                       onDetails={() => show(network, 'details')}
-                      onJoin={() => show(network, 'join')}
+                      onJoin={state.canManage ? () => show(network, 'join') : undefined}
                     />
                   ))
                 ) : (
@@ -387,6 +414,7 @@ export function WifiPage({ query }: { query: string }) {
           connection={selectedConnection}
           canConnect={canConnect}
           canManage={canManage}
+          readOnly={state?.canManage === false}
           busy={busy}
           error={dialogError}
           onClose={() => select(undefined)}

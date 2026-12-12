@@ -76,8 +76,7 @@
   flex: 1;
   padding-top: var(--space-5);
 }
-.footer a,
-.simulated {
+.footer a {
   display: flex;
   align-items: center;
   min-height: var(--target);
@@ -94,13 +93,7 @@
   background: var(--hover);
   color: var(--accent);
 }
-.simulated {
-  font-size: 0.77rem;
-  color: var(--quiet);
-  margin-top: 4px;
-  border-top: var(--border);
-  border-radius: 0;
-}
+
 .main {
   min-width: 0;
 }

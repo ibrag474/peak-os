@@ -10,6 +10,7 @@ import type {
   WifiState,
 } from '@peak-os/contracts';
 import { ApiError } from '../../../errors.ts';
+import { sortNetworks } from '../wifi.networks.ts';
 import type { WifiProvider } from '../wifi.provider.ts';
 import {
   createFixture,
@@ -28,11 +29,8 @@ interface MockOptions {
 
 const successful = { status: 'success' } as const;
 
-export function sortNetworks(networks: Network[]): Network[] {
-  return [...networks].sort((a, b) => b.signal - a.signal || a.id.localeCompare(b.id));
-}
-
 class MockWifiProvider implements WifiProvider {
+  readonly kind = 'mock';
   private state: WifiState;
   private readonly catalog: MockNetwork[];
   private readonly options: Required<MockOptions>;
@@ -56,7 +54,10 @@ class MockWifiProvider implements WifiProvider {
     this.state = {
       instanceId: randomUUID(),
       revision: 0,
-      provider: 'mock',
+      provider: this.kind,
+      canManage: true,
+      canScan: true,
+      providerAvailable: true,
       adapter: fixture.adapter,
       enabled: fixture.enabled,
       connection: null,
@@ -249,7 +250,8 @@ class MockWifiProvider implements WifiProvider {
     const network = this.find(request.networkId);
     if (!this.state.networks.some(({ id }) => id === network.id))
       throw new ApiError('NETWORK_NOT_FOUND', 404);
-    if (network.security === 'enterprise') throw new ApiError('UNSUPPORTED_SECURITY', 422);
+    if (network.security === 'enterprise' || network.security === 'unsupported')
+      throw new ApiError('UNSUPPORTED_SECURITY', 422);
     const saved = this.state.profiles.find(({ networkId }) => networkId === network.id);
     const valid =
       network.security === 'open' ||

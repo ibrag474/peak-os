@@ -11,7 +11,11 @@ export function createApp(options: {
   provider: WifiProvider;
   origins: readonly string[];
   assets?: 'docs' | 'all';
+  livePassword?: string;
 }) {
+  if (options.provider.kind === 'network-manager' && !options.livePassword) {
+    throw new Error('Live Wi-Fi requires a local developer credential.');
+  }
   // Requests and their bodies are never logged. Unexpected faults get a request ID only.
   const app = Fastify({
     logger: true,
@@ -21,18 +25,29 @@ export function createApp(options: {
     trustProxy: false,
     exposeHeadRoutes: false,
   });
-  const permission = installLocalSession(app, options.origins);
+  const permission = installLocalSession(app, options.origins, options.livePassword);
   registerWifiRoutes(app, createWifiService(options.provider), permission);
   if (options.assets) registerStaticAssets(app, options.assets === 'all');
   app.addHook('onClose', async () => options.provider.close());
 
   app.setErrorHandler((error, request, reply) => {
-    const clientError = typeof error.statusCode === 'number' && error.statusCode < 500;
+    const status =
+      error instanceof Error &&
+      'statusCode' in error &&
+      typeof error.statusCode === 'number' &&
+      error.statusCode >= 400 &&
+      error.statusCode < 500
+        ? error.statusCode
+        : 500;
     const code: ErrorCode =
-      error instanceof ApiError ? error.code : clientError ? 'INVALID_REQUEST' : 'INTERNAL_ERROR';
-    if (code === 'INTERNAL_ERROR') app.log.error({ requestId: request.id }, 'Request failed');
+      error instanceof ApiError
+        ? error.code
+        : status === 500
+          ? 'INTERNAL_ERROR'
+          : 'INVALID_REQUEST';
+    if (status === 500) app.log.error({ requestId: request.id }, 'Request failed');
     return reply
-      .code(code === 'INTERNAL_ERROR' ? 500 : (error.statusCode ?? 400))
+      .code(error instanceof ApiError ? error.statusCode : status)
       .send({ error: { code, message: errorMessages[code] } });
   });
   app.setNotFoundHandler((_request, reply) =>

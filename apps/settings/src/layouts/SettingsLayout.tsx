@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from 'react';
-import { ArrowLeft, BookOpen, FlaskConical, Search, Wifi, X } from 'lucide-react';
+import { ArrowLeft, BookOpen, Search, Wifi, X } from 'lucide-react';
 import { Button, SidebarItem } from '@peak-os/ui';
 import styles from './SettingsLayout.module.css';
 
@@ -76,9 +76,6 @@ export function SettingsLayout({
           <a href="/docs/">
             <BookOpen size={17} aria-hidden="true" /> Documentation
           </a>
-          <div className={styles.simulated}>
-            <FlaskConical size={15} aria-hidden="true" /> Simulated hardware
-          </div>
         </footer>
       </aside>
       <main className={styles.main} ref={main}>

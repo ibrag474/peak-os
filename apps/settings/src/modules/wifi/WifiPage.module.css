@@ -242,3 +242,10 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+.runtime {
+  color: var(--muted);
+  font-size: 0.76rem;
+  margin-inline-start: auto;
+  text-align: end;
+}

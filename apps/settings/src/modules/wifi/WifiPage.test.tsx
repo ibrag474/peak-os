@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Network, WifiState } from '@peak-os/contracts';
@@ -19,7 +19,7 @@ vi.mock('./hooks/useWifi', () => ({ useWifi: () => stream }));
 vi.mock('../../services/wifi-api', () => ({
   wifiApi: {
     setEnabled: vi.fn().mockResolvedValue(undefined),
-    scan: vi.fn().mockResolvedValue(undefined),
+    scan: vi.fn().mockResolvedValue({ operationId: '4bf591e3-627e-4d35-a35f-2ce25f2ee07e' }),
   },
   WifiApiError: class extends Error {},
 }));
@@ -35,6 +35,9 @@ const fixture: WifiState = {
   enabled: true,
   revision: 1,
   provider: 'mock',
+  canManage: true,
+  canScan: true,
+  providerAvailable: true,
   adapter: 'available',
   connection: null,
   profiles: [],
@@ -44,9 +47,21 @@ const fixture: WifiState = {
   recentOperations: [],
 };
 
+beforeEach(() => {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+});
+
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  vi.unstubAllGlobals();
 });
 
 describe('Wi-Fi settings', () => {
@@ -80,6 +95,34 @@ describe('Wi-Fi settings', () => {
     expect(screen.queryByText('Campus')).not.toBeInTheDocument();
   });
 
+  it('allows real scans and reports denial while leaving connection and radio controls read-only', async () => {
+    stream.status = 'online';
+    stream.state = { ...fixture, provider: 'network-manager', canManage: false };
+    const { rerender } = render(<WifiPage query="" />);
+    expect(screen.getByText('Live Wi-Fi · Scan only')).toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: 'Wi-Fi' })).toBeDisabled();
+    expect(
+      screen.queryByRole('button', { name: 'Connect to Cedar House' }),
+    ).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'View Cedar House' }));
+    expect(screen.queryByRole('button', { name: 'Connect' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    expect(wifiApi.scan).toHaveBeenCalledOnce();
+    stream.state = {
+      ...stream.state,
+      recentOperations: [
+        {
+          id: '4bf591e3-627e-4d35-a35f-2ce25f2ee07e',
+          kind: 'scan',
+          result: { status: 'failed', code: 'SCAN_DENIED' },
+        },
+      ],
+    };
+    rerender(<WifiPage query="" />);
+    expect(screen.getByRole('alert')).toHaveTextContent(/did not authorize scanning/);
+  });
+
   it('shows radio, scanning, and adapter states', () => {
     stream.status = 'online';
     stream.state = {
@@ -111,7 +154,7 @@ describe('Wi-Fi dialogs', () => {
     await user.type(password, 'fictional-key');
     await user.click(within(dialog).getByRole('button', { name: 'Show password' }));
     expect(password).toHaveAttribute('type', 'text');
-    await user.click(within(dialog).getByRole('button', { name: 'Connect', exact: true }));
+    await user.click(within(dialog).getByRole('button', { name: 'Connect' }));
     expect(onSubmit).toHaveBeenCalledWith('fictional-key', true);
     expect(password).toHaveValue('');
     rerender(
@@ -161,7 +204,7 @@ describe('Wi-Fi dialogs', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Forget network…' }));
     expect(screen.getByRole('dialog', { name: 'Forget Cedar House?' })).toBeInTheDocument();
     expect(onForget).not.toHaveBeenCalled();
-    await userEvent.click(screen.getByRole('button', { name: 'Forget network', exact: true }));
+    await userEvent.click(screen.getByRole('button', { name: 'Forget network' }));
     expect(onForget).toHaveBeenCalledOnce();
   });
 });

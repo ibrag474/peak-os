@@ -65,7 +65,7 @@
             <title id="diagram-title">Peak OS component boundaries</title>
             <desc id="diagram-description">
               Firefox System Settings communicates through REST and server-sent events with peakd,
-              which dispatches typed commands to the mock Wi-Fi provider.
+              which dispatches typed commands to the selected Wi-Fi provider.
             </desc>
             <defs>
               <marker
@@ -94,7 +94,7 @@
               <text x="380" y="82" font-weight="700">peakd</text>
               <text x="380" y="105" font-size="13">REST and SSE</text>
               <text x="650" y="82" font-weight="700">Wi-Fi provider</text>
-              <text x="650" y="105" font-size="13">Simulated adapter</text>
+              <text x="650" y="105" font-size="13">Mock or NetworkManager</text>
             </g>
           </svg>
           <figcaption>
@@ -154,12 +154,18 @@
             revisions within the same instance and refreshes after a reconnect.
           </li>
         </ol>
-        <h2>Future Linux integration</h2>
+        <h2>Linux integration</h2>
         <p>
-          A future NetworkManager provider will use the system D-Bus directly. Debian packaging will
-          define the systemd service and the unprivileged user. Session identity, application
-          permissions, and scoped Polkit authorization must be in place before privileged changes.
-          The browser continues to use the same contract.
+          The developer-only NetworkManager provider limits its system D-Bus calls to selected
+          NetworkManager reads and the wireless <code>RequestScan</code> method. Its transport
+          invokes systemd's <code>busctl</code> with fixed argument lists and interprets typed JSON.
+          The provider polls the selected adapter and uses advances in <code>LastScan</code> to
+          complete scan operations. It publishes only changes to the Settings snapshot.
+        </p>
+        <p>
+          Debian packaging will define the systemd service and unprivileged user. Real connection
+          management requires production session identity, application permissions, and scoped
+          Polkit authorization.
         </p>
       </main>
     </div>

@@ -1,4 +1,3 @@
-import { request as httpRequest } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -18,11 +17,13 @@ const host = '127.0.0.1:3800';
 const origin = 'http://' + host;
 const headers = { host, origin, [APP_HEADER]: SETTINGS_APP };
 let app: FastifyInstance;
+let provider: MockWifiProvider;
 let cookie: string;
 
 beforeEach(async () => {
+  provider = new MockWifiProvider({ scanMs: 150, connectMs: 250, backgroundMs: 0 });
   app = createApp({
-    provider: new MockWifiProvider({ scanMs: 150, connectMs: 250, backgroundMs: 0 }),
+    provider,
     origins: [origin],
   });
   const session = await app.inject({ method: 'POST', url: API + '/session', headers });
@@ -174,42 +175,22 @@ describe('Wi-Fi API', () => {
     ).toBe(false);
   });
 
-  it('delivers an initial event and new revisions over HTTP without exposing state or credentials', async () => {
-    const address = await app.listen({ host: '127.0.0.1', port: 0 });
-    const chunks: string[] = [];
-    let subscribed!: () => void;
-    const ready = new Promise<void>((resolve) => {
-      subscribed = resolve;
-    });
-    let failure!: (error: Error) => void;
-    const failed = new Promise<never>((_resolve, reject) => {
-      failure = reject;
-    });
-    const stream = httpRequest(
-      address + WIFI_API + '/events',
-      { headers: { ...headers, cookie } },
-      (response) => {
-        response.setEncoding('utf8');
-        response.on('data', (data: string) => {
-          chunks.push(data);
-          if (chunks.join('').includes('event: wifi-state')) subscribed();
-        });
-      },
-    );
-    stream.on('error', failure);
-    stream.setTimeout(3000, () => stream.destroy(new Error('Wi-Fi event stream timed out.')));
-    stream.end();
+  it('delivers an initial event and new revisions without exposing state or credentials', async () => {
+    const subscribed = vi.spyOn(provider, 'subscribe');
+    const stream = call({ url: WIFI_API + '/events' });
     try {
-      await Promise.race([ready, failed]);
-      await call({ method: 'POST', url: WIFI_API + '/scan' });
-      await vi.waitFor(() => {
-        const data = chunks.join('');
-        expect(data).toContain('"revision":0');
-        expect(data).toContain('"revision":1');
-        expect(data).not.toMatch(/password|Cedar House|192\.168/);
-      });
+      await vi.waitFor(() => expect(subscribed).toHaveBeenCalledOnce());
+      expect((await call({ method: 'POST', url: WIFI_API + '/scan' })).statusCode).toBe(202);
     } finally {
-      stream.destroy();
+      await app.close();
     }
+    const response = await stream;
+    expect(response.statusCode).toBe(200);
+    expect(response.headers['content-type']).toMatch(/^text\/event-stream/);
+    expect(response.headers['x-frame-options']).toBe('DENY');
+    expect(response.body).toContain('event: wifi-state');
+    expect(response.body).toContain('"revision":0');
+    expect(response.body).toContain('"revision":1');
+    expect(response.body).not.toMatch(/password|Cedar House|192\.168/);
   });
 });

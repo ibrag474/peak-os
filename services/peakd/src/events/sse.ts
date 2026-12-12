@@ -11,8 +11,10 @@ export function createEventStreams() {
   ) {
     reply.hijack();
     const response: ServerResponse = reply.raw;
+    for (const [name, value] of Object.entries(reply.getHeaders())) {
+      if (value !== undefined) response.setHeader(name, value);
+    }
     response.writeHead(200, {
-      ...reply.getHeaders(),
       'Content-Type': 'text/event-stream; charset=utf-8',
       'Cache-Control': 'no-cache, no-store, no-transform',
       Connection: 'keep-alive',

@@ -6,9 +6,14 @@ export const DEV_PORT = 5173;
 
 export function loadConfig(env: NodeJS.ProcessEnv) {
   const development = env.PEAK_MODE === 'development';
-  if (env.PEAK_MODE && !development) throw new Error('Unsupported PEAK_MODE.');
-  if (env.PEAK_WIFI_PROVIDER && env.PEAK_WIFI_PROVIDER !== 'mock') {
-    throw new Error('Only the mock Wi-Fi provider is available.');
+  const live = env.PEAK_MODE === 'system';
+  if (env.PEAK_MODE && !development && !live) throw new Error('Unsupported PEAK_MODE.');
+  const configuredProvider = env.PEAK_WIFI_PROVIDER;
+  if (
+    configuredProvider !== undefined &&
+    configuredProvider !== (live ? 'network-manager' : 'mock')
+  ) {
+    throw new Error('Wi-Fi provider does not match the selected runtime.');
   }
   if (!development && (env.PEAK_WIFI_SCENARIO || env.PEAK_WIFI_DETERMINISTIC)) {
     throw new Error('Mock scenario overrides are available in development only.');
@@ -19,6 +24,7 @@ export function loadConfig(env: NodeJS.ProcessEnv) {
 
   return {
     development,
+    live,
     origins: [
       `http://${HOST}:${PORT}`,
       `http://localhost:${PORT}`,

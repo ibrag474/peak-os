@@ -50,10 +50,27 @@
         <header><h1>Wi-Fi settings</h1></header>
 
         <p class="intro">
-          Wi-Fi settings controls a simulated adapter. Association and internet reachability appear
-          separately.
+          Wi-Fi Settings supports a full simulated adapter and a scan-only live NetworkManager mode.
+          Association and internet reachability appear separately.
         </p>
-        <h2>Common workflows</h2>
+        <h2>Live NetworkManager discovery</h2>
+        <p>
+          Use <code>npm run dev:system</code> and authenticate as described in
+          <a href="../getting-started.html">Getting started</a>. Settings displays the selected
+          adapter's radio state, nearby access points, and the active Wi-Fi connection when
+          NetworkManager reports one. During a scan, Settings waits for a new
+          <code>LastScan</code> value. Permission denial, scan failure, and timeout appear in
+          Settings.
+        </p>
+        <p>
+          The provider presents a single adapter, preferring an active connection and then a managed
+          Wi-Fi device. Access points with identical raw SSIDs and security type share one opaque ID
+          and show the strongest signal in the nearby list. Hidden networks are omitted. Scan-only
+          mode leaves all saved profiles and connection and radio controls to the operating system.
+          If NetworkManager goes away, Settings shows the last observed data and resumes discovery
+          when service returns.
+        </p>
+        <h2>Simulated workflows</h2>
         <ol>
           <li>
             Use the Wi-Fi switch to turn the simulated radio off and on. Re-enabling it starts a
@@ -185,9 +202,8 @@
         </p>
         <p>
           Hidden networks, enterprise authentication, static IP, DNS, proxies, hotspots, VPNs,
-          multiple adapters, and MAC randomization configuration are outside this module. The
-          eventual provider will obtain live network and connectivity information through
-          NetworkManager.
+          multiple adapters, and MAC randomization configuration are outside this module. A later
+          milestone will add connection management through NetworkManager.
         </p>
       </main>
     </div>

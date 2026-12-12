@@ -74,17 +74,27 @@
             keep remote websites from embedding or reading local system responses.
           </li>
           <li>
-            Settings receives <code>wifi:read</code> and <code>wifi:manage</code> permissions. A
-            future status application can be provisioned with a narrower scope.
+            Simulated Settings receives <code>wifi:read</code>, <code>wifi:scan</code>, and
+            <code>wifi:manage</code>. A live Settings session receives <code>wifi:read</code> and
+            <code>wifi:scan</code>.
           </li>
         </ul>
         <h2>Credential handling</h2>
         <p>
-          The password is sent only in a JSON body. The browser clears its password field on submit
-          or when the dialog is dismissed. The daemon disables request logging, returns generic
-          validation messages, and excludes secrets from snapshots and events. The simulator
-          validates against fictional fixtures. NetworkManager will own credential persistence for
-          real hardware.
+          A simulated Wi-Fi password is sent only in a JSON body. The browser clears its password
+          field on submit or when the dialog is dismissed. The daemon disables request logging,
+          returns generic validation messages, and excludes secrets from snapshots and events. The
+          simulator validates against fictional fixtures. NetworkManager will own credential
+          persistence for real hardware.
+        </p>
+        <h2>Live developer session</h2>
+        <p>
+          The interactive daemon creates a random credential for its lifetime and presents it on the
+          local terminal. Firefox submits it through HTTP Basic authentication on loopback. The
+          same-origin bootstrap then creates a scoped session cookie. The live provider
+          independently refuses radio, connection, and profile changes. NetworkManager retains its
+          existing authorization policy for <code>RequestScan</code>; peakd leaves interactive D-Bus
+          authorization disabled.
         </p>
         <h2>Threat model and known limitations</h2>
         <p>
@@ -96,10 +106,10 @@
           authenticated identity boundary.
         </p>
         <p>
-          The HTTP service uses plain loopback HTTP. Before introducing real Wi-Fi changes,
-          establish an authenticated local session and check application-scoped permissions. Use
-          narrowly scoped Polkit actions for required D-Bus calls. The current service has no shell
-          or generic D-Bus endpoints.
+          The HTTP service uses plain loopback HTTP. The developer credential proves access to the
+          launching terminal. A packaged system needs an authenticated OS session and narrowly
+          scoped Polkit actions before it enables Wi-Fi configuration changes. The service exposes
+          only its typed Wi-Fi API.
         </p>
       </main>
     </div>

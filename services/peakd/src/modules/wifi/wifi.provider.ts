@@ -6,6 +6,7 @@ import type {
 } from '@peak-os/contracts';
 
 export interface WifiProvider {
+  readonly kind: WifiState['provider'];
   getState(): WifiState;
   setEnabled(enabled: boolean): WifiState;
   scan(): OperationResponse;

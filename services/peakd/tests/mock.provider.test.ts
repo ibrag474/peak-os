@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { wifiState } from '@peak-os/contracts';
-import { MockWifiProvider, sortNetworks } from '../src/modules/wifi/providers/mock.provider.ts';
+import { MockWifiProvider } from '../src/modules/wifi/providers/mock.provider.ts';
+import { sortNetworks } from '../src/modules/wifi/wifi.networks.ts';
 import { demoNetworkIds } from '../src/modules/wifi/providers/mock.scenarios.ts';
 
 const { home, studio, secured, open, captive, limited, rotating } = demoNetworkIds;
@@ -127,7 +128,8 @@ describe('mock connections', () => {
   });
 
   it('preserves a profile on disconnect and deletes it on forget', () => {
-    const profileId = provider.getState().connection!.profileId;
+    const profileId = provider.getState().connection?.profileId;
+    if (!profileId) throw new Error('Expected the mock connection to have a profile.');
     expect(provider.updateProfile(profileId, { autoConnect: false }).profiles).toContainEqual(
       expect.objectContaining({ uuid: profileId, autoConnect: false }),
     );

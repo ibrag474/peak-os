@@ -82,6 +82,25 @@ npm run start</code></pre>
           <code>http://127.0.0.1:3800/docs/</code>. Run peakd as your regular user. The compiled
           runtime starts with the demo fixture.
         </p>
+        <h2>Try live Wi-Fi scanning</h2>
+        <p>
+          On Linux Mint, ensure NetworkManager is running and systemd's <code>busctl</code> is
+          available. Stop the mock stack and run this command in an unprivileged Linux terminal
+          belonging to your active desktop session.
+        </p>
+        <pre><code>npm run dev:system</code></pre>
+        <p>
+          Open <code>http://127.0.0.1:3800/</code> in Firefox. When prompted, use the username
+          <code>peak</code> and the temporary password printed in the terminal. Use
+          <strong>Refresh</strong> to request a scan. The live runtime serves a compiled app from
+          peakd and requires a rebuild to pick up source changes. The temporary password expires
+          when peakd stops.
+        </p>
+        <p>
+          If NetworkManager rejects the scan, check that your Linux session has permission to scan
+          and that the Wi-Fi radio is enabled. If peakd cannot access the system bus, start it from
+          the host desktop session.
+        </p>
         <h2>Work offline</h2>
         <p>
           Once dependencies are installed and the app is built, Settings and the simulated service

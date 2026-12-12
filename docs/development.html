@@ -101,8 +101,8 @@
             <tr>
               <td><code>npm run dev:system</code></td>
               <td>
-                Reserved for explicit real-provider development. Exits with an implementation status
-                message.
+                Build and serve Settings with the scan-only NetworkManager provider from an
+                unprivileged Linux terminal.
               </td>
             </tr>
           </tbody>
@@ -114,9 +114,9 @@ npm run lint
 npm run test
 npm run test:e2e</code></pre>
         <p>
-          Integration tests use in-process Fastify injection for ordinary HTTP requests and a
-          loopback socket for streaming. Browser tests start the compiled app, so keep port 3800
-          free. Tests use fictional networks.
+          Integration tests use in-process Fastify injection for HTTP requests and streaming.
+          Deterministic D-Bus fixtures exercise the live provider and authorization without scanning
+          the host. Browser tests start the compiled mock app on port 3800.
         </p>
         <h2>Working conventions</h2>
         <ul>

@@ -21,13 +21,13 @@ export function NetworkRow({
   const identity = profile ?? network;
   if (!identity) return null;
   const { ssid, security } = identity;
-  const supported = security !== 'enterprise';
+  const supported = security !== 'enterprise' && security !== 'unsupported';
   const secured = security !== 'open';
   const description = !network
     ? 'Out of range'
-    : supported
-      ? securityNames[security]
-      : 'Enterprise sign-in unavailable';
+    : onJoin && !supported
+      ? 'Enterprise sign-in unavailable'
+      : securityNames[security];
   const icon = network ? (
     <WiFiSignalIcon signal={network.signal} decorative size={20} />
   ) : (

@@ -20,6 +20,7 @@ export function registerWifiRoutes(
 ) {
   const events = createEventStreams();
   const read = requirePermission('wifi:read');
+  const scan = requirePermission('wifi:scan');
   const write = requirePermission('wifi:manage');
   app.addHook('preClose', async () => events.close());
 
@@ -39,7 +40,7 @@ export function registerWifiRoutes(
     events.open(reply, (send) => wifi.subscribe((event) => send('wifi-state', event)), expires);
   });
   app.post(WIFI_API + '/scan', async (request, reply) => {
-    await write(request);
+    await scan(request);
     validateEmpty(request);
     return reply.code(202).send(wifi.scan());
   });

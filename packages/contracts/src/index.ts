@@ -18,6 +18,11 @@ export const errorCode = z.enum([
   'ADAPTER_UNAVAILABLE',
   'HARDWARE_BLOCKED',
   'UNSUPPORTED_SECURITY',
+  'READ_ONLY',
+  'PROVIDER_UNAVAILABLE',
+  'SCAN_FAILED',
+  'SCAN_TIMEOUT',
+  'SCAN_DENIED',
   'INCORRECT_PASSWORD',
   'CONNECTION_FAILED',
   'CONNECTION_TIMEOUT',
@@ -31,7 +36,13 @@ export const apiError = z.strictObject({
 const networkId = z.string().regex(/^[A-Za-z0-9_-]{1,80}$/);
 const profileId = z.uuid();
 const operationId = z.uuid();
-export const security = z.enum(['open', 'wpa2-personal', 'wpa3-personal', 'enterprise']);
+export const security = z.enum([
+  'open',
+  'wpa2-personal',
+  'wpa3-personal',
+  'enterprise',
+  'unsupported',
+]);
 export type Security = z.infer<typeof security>;
 const signal = z.number().int().min(0).max(100);
 const ssid = z.string().min(1).max(128);
@@ -48,14 +59,14 @@ export const profileSchema = z.strictObject({
 });
 export type Profile = z.infer<typeof profileSchema>;
 
-export const connectivity = z.enum(['internet', 'limited', 'captive']);
+export const connectivity = z.enum(['internet', 'limited', 'captive', 'unknown']);
 export type Connectivity = z.infer<typeof connectivity>;
 export const connectionSchema = z.strictObject({
   network: networkSchema,
-  profileId,
+  profileId: profileId.nullable(),
   connectivity,
-  ipAddress: z.string(),
-  macAddress: z.string(),
+  ipAddress: z.string().nullable(),
+  macAddress: z.string().nullable(),
 });
 export type Connection = z.infer<typeof connectionSchema>;
 
@@ -79,6 +90,9 @@ export const wifiState = z.strictObject({
   instanceId: z.uuid(),
   revision: z.number().int().nonnegative(),
   provider: z.enum(['mock', 'network-manager']),
+  canManage: z.boolean(),
+  canScan: z.boolean(),
+  providerAvailable: z.boolean(),
   adapter: z.enum(['available', 'missing', 'blocked']),
   enabled: z.boolean(),
   connection: connectionSchema.nullable(),
@@ -117,7 +131,8 @@ export const securityNames: Record<Security, string> = {
   open: 'Open network',
   'wpa2-personal': 'WPA2 Personal',
   'wpa3-personal': 'WPA3 Personal',
-  enterprise: 'WPA2 Enterprise',
+  enterprise: 'Enterprise security',
+  unsupported: 'Other security',
 };
 
 export const errorMessages: Record<ErrorCode, string> = {
@@ -132,7 +147,12 @@ export const errorMessages: Record<ErrorCode, string> = {
   RADIO_DISABLED: 'Turn on Wi-Fi to continue.',
   ADAPTER_UNAVAILABLE: 'A Wi-Fi adapter could not be found.',
   HARDWARE_BLOCKED: 'Wi-Fi is disabled by a hardware switch.',
-  UNSUPPORTED_SECURITY: 'Enterprise sign-in is unavailable.',
+  UNSUPPORTED_SECURITY: 'This Wi-Fi security type cannot be used to connect.',
+  READ_ONLY: 'Live Wi-Fi settings support discovery and scanning only.',
+  PROVIDER_UNAVAILABLE: 'The Wi-Fi provider is unavailable. Try again.',
+  SCAN_FAILED: 'NetworkManager could not scan for networks. Try again.',
+  SCAN_TIMEOUT: 'The Wi-Fi scan timed out. Try again.',
+  SCAN_DENIED: 'NetworkManager did not authorize scanning from this session.',
   INCORRECT_PASSWORD: 'Incorrect password. Check it and try again.',
   CONNECTION_FAILED: 'Could not join this network. Try again.',
   CONNECTION_TIMEOUT: 'The connection timed out. Try again.',
