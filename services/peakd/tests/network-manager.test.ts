@@ -29,6 +29,7 @@ function fixtures() {
     connected: apPath(1),
     activePath: root + '/ActiveConnection/1',
     activeUuid: '500bb232-e892-4a56-a770-bdddc1899d93',
+    checks: true,
     ipv4: 0,
     ipv6: 0,
   };
@@ -52,6 +53,8 @@ function fixtures() {
   ]);
   const bus = {
     manager: vi.fn(async () => ({
+      ConnectivityCheckAvailable: field('b', true),
+      ConnectivityCheckEnabled: field('b', values.checks),
       WirelessEnabled: field('b', values.radio),
       WirelessHardwareEnabled: field('b', values.hardware),
       RadioFlags: field('u', values.wlan ? 1 : 0),
@@ -85,6 +88,7 @@ function fixtures() {
       AddressData: field('aa{sv}', [{ address: field('s', '192.0.2.3') }]),
     })),
     active: vi.fn(async () => ({ Uuid: field('s', values.activeUuid) })),
+    checkConnectivity: vi.fn<NetworkManagerBus['checkConnectivity']>(async () => {}),
     scan: vi.fn(async () => {}),
   } satisfies NetworkManagerBus;
   return { bus, values };
@@ -179,6 +183,112 @@ describe('NetworkManager discovery', () => {
     await vi.advanceTimersByTimeAsync(200);
     expect(provider.getState()).toMatchObject({ providerAvailable: true, canScan: true });
     expect(notices).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('NetworkManager internet checks', () => {
+  it('only confirms a check from fresh Wi-Fi data, independently of other interfaces', async () => {
+    vi.useFakeTimers();
+    const { bus, values } = fixtures();
+    values.ipv4 = 2;
+    values.ipv6 = 3;
+    const pending = deferred<void>();
+    bus.checkConnectivity.mockReturnValueOnce(pending.promise);
+    provider = await NetworkManagerProvider.start(bus, scanOptions);
+    const networkId = provider.getState().connection!.network.id;
+    expect(provider.getState().connection?.connectivity).toBe('captive');
+    expect(bus.checkConnectivity).not.toHaveBeenCalled();
+    const { operationId } = provider.checkConnectivity({ networkId });
+    expect(() => provider?.scan()).toThrow(expect.objectContaining({ code: 'CONFLICT' }));
+    expect(() => provider?.checkConnectivity({ networkId })).toThrow(
+      expect.objectContaining({ code: 'CONFLICT' }),
+    );
+    await vi.advanceTimersByTimeAsync(230);
+    expect(provider.getState().operations).toEqual([
+      { id: operationId, kind: 'connectivity', networkId },
+    ]);
+    pending.resolve();
+    await vi.advanceTimersByTimeAsync(5);
+    expect(provider.getState()).toMatchObject({
+      connection: { connectivity: 'captive' },
+      recentOperations: [{ id: operationId, result: { status: 'success' } }],
+    });
+    values.ipv4 = 3;
+    provider.checkConnectivity({ networkId });
+    await vi.advanceTimersByTimeAsync(5);
+    expect(provider.getState().connection?.connectivity).toBe('limited');
+    values.ipv6 = 4;
+    provider.checkConnectivity({ networkId });
+    await vi.advanceTimersByTimeAsync(5);
+    expect(provider.getState().connection?.connectivity).toBe('internet');
+    expect(bus.scan).not.toHaveBeenCalled();
+  });
+
+  it('respects disabled checks and refuses stale targets and simulated sign-in', async () => {
+    vi.useFakeTimers();
+    const { bus, values } = fixtures();
+    values.checks = false;
+    values.ipv4 = 4;
+    provider = await NetworkManagerProvider.start(bus, scanOptions);
+    const networkId = provider.getState().connection!.network.id;
+    expect(provider.getState()).toMatchObject({
+      canCheckConnectivity: false,
+      connection: { connectivity: 'unknown' },
+    });
+    expect(() => provider?.checkConnectivity({ networkId })).toThrow(
+      expect.objectContaining({ code: 'CHECK_DISABLED' }),
+    );
+    values.checks = true;
+    await vi.advanceTimersByTimeAsync(200);
+    expect(() => provider?.checkConnectivity({ networkId: 'stale' })).toThrow(
+      expect.objectContaining({ code: 'CONNECTION_CHANGED' }),
+    );
+    expect(() => provider?.checkConnectivity({ networkId, simulateSignIn: true })).toThrow(
+      expect.objectContaining({ code: 'INVALID_REQUEST' }),
+    );
+    expect(bus.checkConnectivity).not.toHaveBeenCalled();
+    provider.checkConnectivity({ networkId });
+    values.connected = apPath(3);
+    await vi.advanceTimersByTimeAsync(5);
+    expect(provider.getState().recentOperations[0]?.result).toEqual({
+      status: 'failed',
+      code: 'CONNECTION_CHANGED',
+    });
+  });
+
+  it('recovers after a denial, timeout and late response without losing the association', async () => {
+    vi.useFakeTimers();
+    const { bus, values } = fixtures();
+    values.ipv4 = 2;
+    provider = await NetworkManagerProvider.start(bus, { ...scanOptions, checkTimeoutMs: 100 });
+    const networkId = provider.getState().connection!.network.id;
+    bus.checkConnectivity.mockRejectedValueOnce(new BusError('denied'));
+    provider.checkConnectivity({ networkId });
+    await vi.advanceTimersByTimeAsync(5);
+    expect(provider.getState().recentOperations[0]?.result).toEqual({
+      status: 'failed',
+      code: 'CHECK_DENIED',
+    });
+    const pending = deferred<void>();
+    bus.checkConnectivity.mockReturnValueOnce(pending.promise);
+    provider.checkConnectivity({ networkId });
+    await vi.advanceTimersByTimeAsync(105);
+    expect(bus.checkConnectivity.mock.calls[1]?.[0].aborted).toBe(true);
+    expect(provider.getState().recentOperations[0]?.result).toEqual({
+      status: 'failed',
+      code: 'CHECK_TIMEOUT',
+    });
+    expect(provider.getState().connection?.network.id).toBe(networkId);
+    values.ipv4 = 4;
+    provider.checkConnectivity({ networkId });
+    pending.resolve();
+    await vi.advanceTimersByTimeAsync(5);
+    expect(provider.getState().connection?.connectivity).toBe('internet');
+    expect(provider.getState().recentOperations.map(({ result }) => result.status)).toEqual([
+      'success',
+      'failed',
+      'failed',
+    ]);
   });
 });
 
@@ -429,7 +539,7 @@ describe('temporary NetworkManager connections', () => {
 });
 
 describe('live local session', () => {
-  it('requires the terminal credential and issues a browser session with scan permission only', async () => {
+  it('requires the terminal credential and permits scans and checks without configuration access', async () => {
     const { bus } = fixtures();
     provider = await NetworkManagerProvider.start(bus, scanOptions);
     const origin = 'http://127.0.0.1:3800';
@@ -465,6 +575,21 @@ describe('live local session', () => {
       expect(state.statusCode).toBe(200);
       expect(wifiState.parse(state.json()).canManage).toBe(false);
       expect(state.body).not.toContain(livePassword);
+      const networkId = provider.getState().connection!.network.id;
+      const check = {
+        method: 'POST' as const,
+        url: WIFI_API + '/connectivity',
+        payload: { networkId },
+      };
+      expect((await app.inject({ ...check, headers })).statusCode).toBe(401);
+      expect(
+        (await app.inject({ ...check, headers: { ...session, origin: 'https://other.invalid' } }))
+          .statusCode,
+      ).toBe(403);
+      expect(bus.checkConnectivity).not.toHaveBeenCalled();
+      expect((await app.inject({ ...check, headers: session })).statusCode).toBe(202);
+      await vi.waitFor(() => expect(provider?.getState().operations).toHaveLength(0));
+      expect(bus.checkConnectivity).toHaveBeenCalledOnce();
       const denied = await app.inject({
         method: 'PUT',
         url: WIFI_API + '/radio',
@@ -824,6 +949,13 @@ describe('saved NetworkManager profiles', () => {
       profiles: [],
     });
     expect(profiles.remember).toHaveBeenCalledOnce();
+    expect(provider.getState().canRememberConnection).toBe(true);
+    await expect(provider.remember(point.id)).resolves.toMatchObject({
+      canRememberConnection: false,
+      connection: { network: point, profileId: operationId },
+      profiles: [{ uuid: operationId, networkId: point.id }],
+    });
+    expect(profiles.remember).toHaveBeenCalledTimes(2);
     expect(stop).not.toHaveBeenCalled();
   });
 

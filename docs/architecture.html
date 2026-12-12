@@ -156,11 +156,20 @@
         </ol>
         <h2>Linux integration</h2>
         <p>
-          The scan transport limits its system D-Bus calls to selected NetworkManager reads and the
-          wireless <code>RequestScan</code> method. Its transport invokes systemd's
-          <code>busctl</code> with fixed argument lists and interprets typed JSON. The provider
-          polls the selected adapter and uses advances in <code>LastScan</code> to complete scan
-          operations. It publishes only changes to the Settings snapshot.
+          The discovery transport limits its system D-Bus calls to selected NetworkManager reads,
+          wireless <code>RequestScan</code> and explicit <code>CheckConnectivity</code> requests.
+          Its transport invokes systemd's <code>busctl</code> with fixed argument lists and
+          interprets typed JSON. The provider polls the selected adapter and uses advances in
+          <code>LastScan</code> to complete scan operations. It publishes only changes to the
+          Settings snapshot.
+        </p>
+        <p>
+          Internet checks require a configured and enabled NetworkManager checker. A manual check
+          can cause traffic on multiple interfaces. The global reply may describe Ethernet, so the
+          provider waits for a new Wi-Fi snapshot after the call completes and reads
+          <code>Ip4Connectivity</code> and <code>Ip6Connectivity</code> on the device. A changed
+          network invalidates the attempt. The daemon neither fetches a portal URL nor receives
+          portal credentials.
         </p>
         <p>
           In opt-in connection mode peakd starts one small Python D-Bus helper for each join. It

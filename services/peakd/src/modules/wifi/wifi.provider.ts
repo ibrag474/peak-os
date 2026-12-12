@@ -1,5 +1,6 @@
 import type {
   ConnectRequest,
+  ConnectivityRequest,
   OperationResponse,
   ProfileRequest,
   WifiState,
@@ -10,6 +11,7 @@ export interface WifiProvider {
   getState(): WifiState;
   setEnabled(enabled: boolean): WifiState;
   scan(): OperationResponse;
+  checkConnectivity(request: ConnectivityRequest): OperationResponse;
   connect(request: ConnectRequest): OperationResponse;
   cancel(id: string): WifiState;
   disconnect(): WifiState | Promise<WifiState>;

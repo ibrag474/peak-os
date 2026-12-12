@@ -20,6 +20,8 @@ from wifi_profiles import (
 WIRELESS = NM + ".Device.Wireless"
 ACTIVATED = 2
 DEACTIVATING = 3
+IP_CONFIG_INVALID = 5
+DEVICE_REMOVED = 14
 AUTH_REASONS = (9, 10)  # NoSecrets, LoginFailed
 
 
@@ -102,6 +104,10 @@ def activate(request):
                         code = "CONNECTION_FAILED"
                         if reason in AUTH_REASONS and request["security"] != "open":
                             code = "AUTHENTICATION_FAILED"
+                        elif reason == IP_CONFIG_INVALID:
+                            code = "IP_CONFIG_FAILED"
+                        elif reason == DEVICE_REMOVED:
+                            code = "ADAPTER_UNAVAILABLE"
                         send("failed", code=code)
                     loop.quit()
                 elif state == ACTIVATED and not connected:

@@ -77,8 +77,8 @@ class Bus:
             signal = self.signals["StateChanged"]
             if self.mode == "denied":
                 error_handler(dbus.DBusException("private details", name=helper.NM + ".PermissionDenied"))
-            elif self.mode == "auth":
-                signal(3, 9, ACTIVE)
+            elif self.mode in ("auth", "ip", "removed"):
+                signal(3, {"auth": 9, "ip": 5, "removed": 14}[self.mode], ACTIVE)
                 reply_handler("/profile", ACTIVE, {})
             elif self.mode == "bus-gone":
                 self.disconnected(self)
@@ -220,6 +220,11 @@ class ActivationTest(unittest.TestCase):
         message, output = self.simulate("bus-gone")
         self.assertIsNotNone(message)
         self.assertEqual(output, [])
+
+    def test_ip_failure_and_adapter_removal_have_specific_results(self):
+        for mode, code in (("ip", "IP_CONFIG_FAILED"), ("removed", "ADAPTER_UNAVAILABLE")):
+            _, output = self.simulate(mode)
+            self.assertEqual(output, [{"status": "failed", "code": code}])
 
     def test_auth_failure_and_policy_denial_have_sanitized_results(self):
         for mode, code in (("auth", "AUTHENTICATION_FAILED"), ("denied", "CONNECTION_DENIED")):

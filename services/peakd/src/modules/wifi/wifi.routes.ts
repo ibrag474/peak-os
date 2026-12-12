@@ -1,6 +1,7 @@
 import {
   WIFI_API,
   connectRequest,
+  connectivityRequest,
   emptyRequest,
   operationParams,
   profileParams,
@@ -22,6 +23,7 @@ export function registerWifiRoutes(
   const events = createEventStreams();
   const read = requirePermission('wifi:read');
   const scan = requirePermission('wifi:scan');
+  const check = requirePermission('wifi:check');
   const write = requirePermission('wifi:manage');
   const join = requirePermission('wifi:connect');
   const profiles = requirePermission('wifi:profiles');
@@ -48,6 +50,12 @@ export function registerWifiRoutes(
     await scan(request);
     validateEmpty(request);
     return reply.code(202).send(wifi.scan());
+  });
+  app.post(WIFI_API + '/connectivity', async (request, reply) => {
+    await check(request);
+    input(emptyRequest, request.query);
+    const command = input(connectivityRequest, request.body);
+    return reply.code(202).send(wifi.checkConnectivity(command));
   });
   app.put(WIFI_API + '/radio', async (request) => {
     await write(request);

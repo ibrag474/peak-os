@@ -74,6 +74,40 @@ describe('mock radio', () => {
 });
 
 describe('mock connections', () => {
+  it('simulates sign-in for one association and clears it on a fresh join', () => {
+    provider.close();
+    provider = new MockWifiProvider({
+      ...providerOptions,
+      scenario: 'check-failure',
+      checkMs: 20,
+      backgroundMs: 100,
+    });
+    const check = { networkId: captive, simulateSignIn: true } as const;
+    provider.checkConnectivity(check);
+    expect(() => provider.disconnect()).toThrow(expect.objectContaining({ code: 'CONFLICT' }));
+    vi.advanceTimersByTime(20);
+    expect(provider.getState().recentOperations[0]?.result).toEqual({
+      status: 'failed',
+      code: 'CHECK_FAILED',
+    });
+    expect(provider.getState().connection?.connectivity).toBe('captive');
+    provider.checkConnectivity({ networkId: captive });
+    vi.advanceTimersByTime(20);
+    expect(provider.getState().connection?.connectivity).toBe('captive');
+    provider.checkConnectivity(check);
+    vi.advanceTimersByTime(200);
+    expect(provider.getState().connection?.connectivity).toBe('internet');
+    provider.disconnect();
+    provider.connect({ networkId: captive });
+    vi.advanceTimersByTime(40);
+    expect(provider.getState().connection?.connectivity).toBe('captive');
+    provider.checkConnectivity(check);
+    provider.setEnabled(false);
+    vi.advanceTimersByTime(50);
+    expect(provider.getState()).toMatchObject({ connection: null, canCheckConnectivity: false });
+    expect(provider.getState().recentOperations[0]?.result.status).toBe('cancelled');
+  });
+
   it('reports incorrect passwords without disrupting the current network and allows a retry', () => {
     const { operationId } = provider.connect({ networkId: secured, password: 'bad-password' });
     vi.advanceTimersByTime(40);

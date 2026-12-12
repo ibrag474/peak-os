@@ -74,12 +74,25 @@
             keep remote websites from embedding or reading local system responses.
           </li>
           <li>
-            Simulated Settings receives read, scan, connect, profile, and radio permissions. A live
-            Settings session receives <code>wifi:read</code> and <code>wifi:scan</code>. Explicit
-            connection mode adds <code>wifi:connect</code>. Saved-network mode also adds
-            <code>wifi:profiles</code>.
+            Simulated Settings receives read, scan, check, connect, profile, and radio permissions.
+            A live Settings session receives <code>wifi:read</code>, <code>wifi:scan</code> and
+            <code>wifi:check</code>. Explicit connection mode adds <code>wifi:connect</code>.
+            Saved-network mode also adds <code>wifi:profiles</code>.
           </li>
         </ul>
+        <h2>Captive portal boundary</h2>
+        <p>
+          Settings exposes a fixed link to
+          <code>http://detectportal.firefox.com/canonical.html</code>
+          only for a live captive connection. Clicking it opens a separate tab with no opener or
+          referrer. The HTTP request intentionally allows the network to redirect the browser. Treat
+          the destination as untrusted. Verify the venue and site before sharing information.
+          Settings accepts no portal URLs or portal credentials. It never frames an external page.
+        </p>
+        <p>
+          A user-requested recheck can contact NetworkManager's configured destination using its
+          existing system policy. The daemon never enables checks. Simulated checks stay local.
+        </p>
         <h2>Credential handling</h2>
         <p>
           A Wi-Fi password is sent only in a JSON body. The browser clears its password field on

@@ -38,7 +38,7 @@ try {
     await app.listen({ host: HOST, port: PORT });
     if (livePassword) {
       process.stderr.write(
-        `Live Wi-Fi (${config.liveProfiles ? 'saved networks' : config.liveConnect ? 'temporary connections' : 'scan only'}) at http://${HOST}:${PORT}/\nUsername: peak\nSession password: ${livePassword}\n`,
+        `Live Wi-Fi (${config.liveProfiles ? 'saved networks' : config.liveConnect ? 'temporary connections' : 'scan and check'}) at http://${HOST}:${PORT}/\nUsername: peak\nSession password: ${livePassword}\n`,
       );
     } else app.log.info('Peak OS is running with simulated Wi-Fi hardware.');
   } catch (error) {

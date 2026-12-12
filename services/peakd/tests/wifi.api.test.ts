@@ -111,6 +111,32 @@ describe('Wi-Fi API', () => {
     ).toBe(404);
   });
 
+  it('checks only the current network and rejects URLs, credentials and invalid sign-in', async () => {
+    const url = WIFI_API + '/connectivity';
+    const networkId = demoNetworkIds.home;
+    for (const payload of [
+      { networkId, url: 'http://untrusted.invalid' },
+      { networkId, password: 'redact-me' },
+      { networkId, simulateSignIn: true },
+      {},
+    ]) {
+      const response = await call({ method: 'POST', url, payload });
+      expect(response.statusCode).toBe(400);
+      expect(response.body).not.toContain('redact-me');
+    }
+    expect((await call({ method: 'POST', url, payload: { networkId: 'stale' } })).statusCode).toBe(
+      409,
+    );
+    const response = await call({ method: 'POST', url, payload: { networkId } });
+    expect(response.statusCode).toBe(202);
+    const { operationId } = operationResponse.parse(response.json());
+    expect((await state()).operations).toContainEqual({
+      id: operationId,
+      kind: 'connectivity',
+      networkId,
+    });
+  });
+
   it('starts asynchronous scans and connects, and serializes conflicting connection transitions', async () => {
     const scan = await call({ method: 'POST', url: WIFI_API + '/scan' });
     expect(scan.statusCode).toBe(202);

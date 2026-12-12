@@ -3,6 +3,7 @@ import type {
   ActiveOperation,
   CompletedOperation,
   ConnectRequest,
+  ConnectivityRequest,
   Network,
   OperationResponse,
   Profile,
@@ -23,6 +24,7 @@ interface MockOptions {
   scenario?: Scenario;
   scanMs?: number;
   connectMs?: number;
+  checkMs?: number;
   timeoutMs?: number;
   backgroundMs?: number;
 }
@@ -39,12 +41,14 @@ class MockWifiProvider implements WifiProvider {
   private background?: ReturnType<typeof setInterval>;
   private ticks = 0;
   private scans = 0;
+  private checks = 0;
 
   constructor(options: MockOptions = {}) {
     this.options = {
       scenario: 'demo',
       scanMs: 850,
       connectMs: 1250,
+      checkMs: 700,
       timeoutMs: 4200,
       backgroundMs: 14000,
       ...options,
@@ -61,6 +65,7 @@ class MockWifiProvider implements WifiProvider {
       canConnect: true,
       canDisconnect: true,
       canScan: true,
+      canCheckConnectivity: false,
       providerAvailable: true,
       adapter: fixture.adapter,
       enabled: fixture.enabled,
@@ -81,7 +86,7 @@ class MockWifiProvider implements WifiProvider {
   }
 
   getState(): WifiState {
-    return structuredClone(this.state);
+    return structuredClone({ ...this.state, canCheckConnectivity: !!this.state.connection });
   }
 
   subscribe(listener: (state: WifiState) => void): () => void {
@@ -135,12 +140,15 @@ class MockWifiProvider implements WifiProvider {
       const updated = this.state.networks.find(({ id }) => id === connection.network.id);
       if (updated) connection.network = updated;
       const defaultConnectivity = this.find(connection.network.id).connectivity ?? 'internet';
-      connection.connectivity =
-        this.options.scenario === 'demo' &&
-        this.ticks % 7 === 6 &&
-        defaultConnectivity === 'internet'
-          ? 'limited'
-          : defaultConnectivity;
+      // A simulated portal session lasts for the current association.
+      if (defaultConnectivity !== 'captive') {
+        connection.connectivity =
+          this.options.scenario === 'demo' &&
+          this.ticks % 7 === 6 &&
+          defaultConnectivity === 'internet'
+            ? 'limited'
+            : defaultConnectivity;
+      }
     }
     this.publish();
   }
@@ -235,9 +243,27 @@ class MockWifiProvider implements WifiProvider {
     return this.getState();
   }
 
+  checkConnectivity({ networkId, simulateSignIn }: ConnectivityRequest): OperationResponse {
+    this.requireEnabled();
+    if (this.state.operations.length) throw new ApiError('CONFLICT', 409);
+    const connection = this.state.connection;
+    if (connection?.network.id !== networkId) throw new ApiError('CONNECTION_CHANGED', 409);
+    if (simulateSignIn && connection.connectivity !== 'captive')
+      throw new ApiError('INVALID_REQUEST', 400);
+    return this.begin({ kind: 'connectivity', networkId }, this.options.checkMs, () => {
+      if (this.state.connection !== connection)
+        return { status: 'failed', code: 'CONNECTION_CHANGED' };
+      if (this.options.scenario === 'check-failure' && this.checks++ === 0)
+        return { status: 'failed', code: 'CHECK_FAILED' };
+      if (simulateSignIn) connection.connectivity = 'internet';
+      return successful;
+    });
+  }
+
   scan(): OperationResponse {
     this.requireEnabled();
-    if (this.state.scan.status === 'scanning') throw new ApiError('CONFLICT', 409);
+    if (this.state.operations.some(({ kind }) => kind !== 'connect'))
+      throw new ApiError('CONFLICT', 409);
     this.state.scan.status = 'scanning';
     return this.begin({ kind: 'scan' }, this.options.scanMs, () => {
       this.scans += 1;
@@ -256,7 +282,7 @@ class MockWifiProvider implements WifiProvider {
     )
       throw new ApiError('PROFILE_NOT_FOUND', 404);
     this.requireEnabled();
-    if (this.state.operations.some(({ kind }) => kind === 'connect'))
+    if (this.state.operations.some(({ kind }) => kind !== 'scan'))
       throw new ApiError('CONFLICT', 409);
     const network = this.find(request.networkId);
     if (!this.state.networks.some(({ id }) => id === network.id))
@@ -293,7 +319,7 @@ class MockWifiProvider implements WifiProvider {
   }
 
   disconnect(): WifiState {
-    if (this.state.operations.some(({ kind }) => kind === 'connect'))
+    if (this.state.operations.some(({ kind }) => kind !== 'scan'))
       throw new ApiError('CONFLICT', 409);
     if (!this.state.connection) return this.getState();
     this.state.connection = null;
@@ -305,7 +331,9 @@ class MockWifiProvider implements WifiProvider {
     const pending = this.state.operations.find((operation) => operation.networkId === networkId);
     if (pending) throw new ApiError('CONFLICT', 409);
     this.state.profiles = this.state.profiles.filter((entry) => entry.uuid !== uuid);
-    if (this.state.connection?.profileId === uuid) this.state.connection = null;
+    if (this.state.connection?.profileId === uuid) {
+      this.state.connection = null;
+    }
     return this.publish();
   }
 

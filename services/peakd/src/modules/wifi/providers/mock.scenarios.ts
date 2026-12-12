@@ -65,6 +65,7 @@ export const scenarioNames = [
   'timeout',
   'limited',
   'captive',
+  'check-failure',
 ] as const;
 export type Scenario = (typeof scenarioNames)[number];
 
@@ -85,6 +86,7 @@ export function createFixture(scenario: Scenario) {
     demo: demoNetworkIds.home,
     limited: demoNetworkIds.limited,
     captive: demoNetworkIds.captive,
+    'check-failure': demoNetworkIds.captive,
   };
   return {
     adapter,

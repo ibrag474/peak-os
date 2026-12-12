@@ -65,11 +65,42 @@
         <p>
           The provider presents a single adapter, preferring an active connection and then a managed
           Wi-Fi device. Access points with identical raw SSIDs and security type share one opaque ID
-          and show the strongest signal in the nearby list. Hidden networks are omitted. Scan-only
-          mode leaves all saved profiles and connection and radio controls to the operating system.
-          If NetworkManager goes away, Settings shows the last observed data and resumes discovery
-          when service returns.
+          and show the strongest signal in the nearby list. Hidden networks are omitted. Scan and
+          check mode leaves all saved profiles and connection and radio controls to the operating
+          system. If NetworkManager goes away, Settings shows the last observed data and resumes
+          discovery when service returns.
         </p>
+        <h2 id="internet">Internet access and sign-in</h2>
+        <p>
+          <strong>Connected</strong> means the device has joined Wi-Fi. Select the info button in
+          Current network to see the internet status separately. All live modes read the selected
+          adapter's IPv4 and IPv6 results. A full connection on either family takes precedence,
+          followed by a captive portal, limited access, and unknown status. When system checks are
+          disabled or unconfigured, Settings reports unknown and leaves that preference alone.
+        </p>
+        <ol>
+          <li>
+            For <strong>Sign-in required</strong>, confirm the network name and choose
+            <strong>Open sign-in page</strong>. A new tab opens Firefox's fixed HTTP portal
+            detection page so a Wi-Fi gateway can redirect it. Check the destination before entering
+            information. Never enter your Peak OS session password there.
+          </li>
+          <li>
+            Return to Settings and select <strong>Check again</strong>. Settings asks NetworkManager
+            to run its configured internet check. The Wi-Fi status also refreshes in the background.
+            Signing in does not require saving or re-entering the Wi-Fi password in Settings.
+          </li>
+          <li>
+            If nothing opens or the page shows a success message while sign-in is still required,
+            try the venue's instructions. Browser security settings and other routes such as
+            Ethernet can prevent a redirect. Peak OS cannot force browser traffic onto Wi-Fi.
+          </li>
+          <li>
+            If access remains limited, a check times out, or the result is unknown, you can retry
+            when checks are available, use offline apps, or switch networks. A denied check may
+            require a different Linux session. Settings never disables security controls.
+          </li>
+        </ol>
         <h2>Temporary live connections</h2>
         <p>
           Start with <code>npm run dev:system -- --connect</code> to join an open, WPA2 Personal, or
@@ -89,8 +120,9 @@
           Run <code>npm run dev:system -- --profiles</code>. Supported private profiles already
           saved for the launching user appear under Known networks, including when they are out of
           range or Wi-Fi is off. The current network appears only under Current network. Once
-          disconnected, it returns to Known networks if saved. Profile UUIDs remain stable across peakd restarts. A nearby saved
-          profile can reconnect using credentials held by NetworkManager.
+          disconnected, it returns to Known networks if saved. Profile UUIDs remain stable across
+          peakd restarts. A nearby saved profile can reconnect using credentials held by
+          NetworkManager.
         </p>
         <p>
           Settings saves a new network automatically after NetworkManager confirms the connection.
@@ -99,11 +131,11 @@
           NetworkManager can activate another eligible profile.
         </p>
         <p>
-          Under Current network, select the info button, choose <strong>Forget network</strong>,
-          and confirm. Peak OS disconnects the selected active private profile, removes it, and
-          checks NetworkManager again. If removal fails after disconnecting, retry from the
-          confirmation dialog or Known networks. A nearby network still appears under Other
-          networks and a secured network requires a password to join again.
+          Under Current network, select the info button, choose <strong>Forget network</strong>, and
+          confirm. Peak OS disconnects the selected active private profile, removes it, and checks
+          NetworkManager again. If removal fails after disconnecting, retry from the confirmation
+          dialog or Known networks. A nearby network still appears under Other networks and a
+          secured network requires a password to join again.
         </p>
         <p>
           If the connection has no managed profile ID, Settings can only forget a single matching
@@ -112,11 +144,11 @@
         </p>
         <p>
           The saved profile persists when peakd stops. The initial activation still ends with peakd.
-          If saving fails, Settings reports it and keeps the connection active. Later saved
-          activations run independently of it. System-wide, shared, hidden, and unsupported profiles
-          stay outside Settings. The network must be visible with matching security for manual
-          reconnect. NetworkManager chooses whether to auto-connect based on the saved preference
-          and its system policy.
+          If automatic saving fails, use <strong>Retry save</strong> while the original connection
+          is active. You do not need to join again. Later saved activations run independently of it.
+          System-wide, shared, hidden, and unsupported profiles stay outside Settings. The network
+          must be visible with matching security for manual reconnect. NetworkManager chooses
+          whether to auto-connect based on the saved preference and its system policy.
         </p>
         <h2>Simulated workflows</h2>
         <ol>
@@ -137,6 +169,13 @@
             the profile, or confirm Forget network to remove it.
           </li>
         </ol>
+        <p>
+          Join <strong>Corner Café</strong> and select <strong>Check again</strong> to see that
+          sign-in is still required. Use <strong>Simulate sign-in</strong> to restore internet
+          access for this association. A fresh join starts at the portal again. No browser tab opens
+          and no traffic leaves the simulator. <strong>Workshop Mesh</strong> stays limited even
+          when the check succeeds.
+        </p>
         <h2>Fictional Wi-Fi credentials</h2>
         <table>
           <thead>
@@ -233,6 +272,12 @@
               <td><code>limited</code>, <code>captive</code></td>
               <td>Starts connected with limited internet or a captive portal.</td>
             </tr>
+            <tr>
+              <td><code>check-failure</code></td>
+              <td>
+                Starts on Corner Café. The first check or simulated sign-in fails. Retry to recover.
+              </td>
+            </tr>
           </tbody>
         </table>
         <h2>State transitions and limitations</h2>
@@ -245,8 +290,12 @@
         </p>
         <p>
           Incorrect password, connection failure, and timeout are retryable. If peakd is unreachable
-          the interface keeps the last snapshot for context, disables mutations, and retries. The
-          captive portal is a status indicator, with no external sign-in page in this simulation.
+          the interface keeps the last snapshot for context, disables mutations, and retries. Failed
+          scans offer <strong>Retry scan</strong> when scanning is available. If a saved network
+          fails authentication, use <strong>Review saved network</strong>. Confirm forgetting it
+          only if you want to remove its saved credentials and join again with a new password. For
+          IP configuration failures, retry or choose another network. If the adapter disappears,
+          reconnect the device and wait for discovery to resume.
         </p>
         <p>
           Hidden networks, enterprise authentication, static IP, DNS, proxies, hotspots, VPNs,

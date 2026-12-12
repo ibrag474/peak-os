@@ -36,6 +36,7 @@ export interface Discovery {
   connection: WifiState['connection'];
   networks: Network[];
   target?: ScanTarget;
+  canCheckConnectivity?: boolean;
   activePath?: string;
   activeUuid?: string;
   devicePath?: string;
@@ -184,6 +185,9 @@ export function createDiscovery(
     if (!radioEnabled || !selected)
       return { adapter: 'available', enabled: false, connection: null, networks: [] };
 
+    const canCheckConnectivity =
+      readValue(manager, 'ConnectivityCheckAvailable', 'b') === true &&
+      readValue(manager, 'ConnectivityCheckEnabled', 'b') === true;
     const wifi = await optionalRead(bus.wifi(selected.path, signal));
     if (!wifi) return { adapter: 'missing', enabled: false, connection: null, networks: [] };
     const seen = new Map<string, AccessPoint>();
@@ -228,6 +232,7 @@ export function createDiscovery(
       enabled: true,
       networks: sortNetworks([...seen.values()].map(({ network }) => network)),
       accessPoints: seen,
+      canCheckConnectivity,
       activePath,
       activeUuid: activeProps ? text(activeProps, 'Uuid', 's') : undefined,
       devicePath: selected.path,
@@ -235,7 +240,7 @@ export function createDiscovery(
         ? {
             network: activeNetwork,
             profileId: null,
-            connectivity: connectivityOf(selected.props),
+            connectivity: canCheckConnectivity ? connectivityOf(selected.props) : 'unknown',
             ipAddress: await findIp(bus, selected.props, signal),
             macAddress: mac && /^(?:[\da-f]{2}:){5}[\da-f]{2}$/i.test(mac) ? mac : null,
           }

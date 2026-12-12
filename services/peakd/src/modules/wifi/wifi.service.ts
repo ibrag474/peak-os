@@ -12,6 +12,7 @@ export function createWifiService(provider: WifiProvider) {
     state: () => provider.getState(),
     setEnabled: provider.setEnabled.bind(provider),
     scan: provider.scan.bind(provider),
+    checkConnectivity: provider.checkConnectivity.bind(provider),
     connect: provider.connect.bind(provider),
     cancel: provider.cancel.bind(provider),
     disconnect: provider.disconnect.bind(provider),

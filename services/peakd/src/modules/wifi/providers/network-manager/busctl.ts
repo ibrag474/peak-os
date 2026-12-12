@@ -18,7 +18,7 @@ const validPath = (
 export type Properties = z.infer<typeof dictionary>;
 
 export class BusError extends Error {
-  readonly reason: 'denied' | 'missing' | 'busy' | 'unavailable';
+  readonly reason: 'denied' | 'missing' | 'busy' | 'timeout' | 'unavailable';
 
   constructor(reason: BusError['reason'] = 'unavailable') {
     super('NetworkManager D-Bus call failed.');
@@ -42,6 +42,7 @@ async function call(
   args: string[],
   signal: AbortSignal,
 ): Promise<string> {
+  const timeoutSeconds = method === 'CheckConnectivity' ? 15 : 3;
   try {
     const { stdout } = await execute(
       '/usr/bin/busctl',
@@ -49,7 +50,7 @@ async function call(
         '--system',
         '--json=short',
         '--no-pager',
-        '--timeout=3s',
+        `--timeout=${timeoutSeconds}s`,
         '--allow-interactive-authorization=no',
         '--auto-start=no',
         'call',
@@ -62,7 +63,7 @@ async function call(
       ],
       {
         env: { LC_ALL: 'C' },
-        timeout: 3500,
+        timeout: timeoutSeconds * 1000 + 500,
         maxBuffer: 256 * 1024,
         signal,
       },
@@ -82,6 +83,12 @@ async function call(
       /not authorized|access denied|permission denied|not permitted|authentication/i.test(stderr)
     ) {
       throw new BusError('denied');
+    }
+    if (
+      /timed out|timeout/i.test(stderr) ||
+      (error instanceof Error && 'killed' in error && error.killed)
+    ) {
+      throw new BusError('timeout');
     }
     if (/busy|scanning not allowed|scan.{0,30}in progress/i.test(stderr)) {
       throw new BusError('busy');
@@ -122,6 +129,10 @@ export const networkManagerBus = {
       .array(objectPath)
       .max(64)
       .parse(readReply(await call(path, manager, 'GetDevices', '', [], signal), 'ao'));
+  },
+  async checkConnectivity(signal: AbortSignal) {
+    // The global result may describe another interface. Discovery reads the Wi-Fi device.
+    readReply(await call(path, manager, 'CheckConnectivity', '', [], signal), 'u');
   },
   async scan(object: string, signal: AbortSignal) {
     await call(checkedPath(object, 'Devices'), wireless, 'RequestScan', 'a{sv}', ['0'], signal);

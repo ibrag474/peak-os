@@ -5,10 +5,12 @@ import { ApiError } from '../errors.ts';
 import { input } from '../validation.ts';
 import { emptyRequest } from '@peak-os/contracts';
 
-type Permission = 'wifi:read' | 'wifi:scan' | 'wifi:connect' | 'wifi:manage' | 'wifi:profiles';
+type Permission =
+  'wifi:read' | 'wifi:check' | 'wifi:scan' | 'wifi:connect' | 'wifi:manage' | 'wifi:profiles';
 const mockPermissions = new Set<Permission>([
   'wifi:read',
   'wifi:scan',
+  'wifi:check',
   'wifi:connect',
   'wifi:manage',
   'wifi:profiles',
@@ -35,6 +37,7 @@ export function installLocalSession(
     ? new Set<Permission>([
         'wifi:read',
         'wifi:scan',
+        'wifi:check',
         ...(liveAccess?.canConnect ? ['wifi:connect' as const] : []),
         ...(liveAccess?.canManageProfiles ? ['wifi:profiles' as const] : []),
       ])

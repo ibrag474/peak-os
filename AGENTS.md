@@ -70,5 +70,7 @@ Personal Wi-Fi connections with a separate live permission. 0.5 adds an opt-in
 scope for private saved profiles with NetworkManager-owned credentials.
 Save new credentials automatically after a successful join in that mode.
 Keep auto-connect as a separate preference.
-Keep real radio changes outside these developer modes.
+0.6 adds Wi-Fi connectivity checks, captive portal sign-in and error recovery.
+Keep portal navigation user-initiated and isolated from Settings. The simulator
+must never contact a portal. Keep real radio changes outside these developer modes.
 See `docs/roadmap.html` for later milestones.

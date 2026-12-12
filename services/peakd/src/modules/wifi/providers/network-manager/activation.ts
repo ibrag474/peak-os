@@ -43,6 +43,8 @@ const message = z.discriminatedUnion('status', [
       'CONNECTION_FAILED',
       'CONNECTION_DENIED',
       'AUTHENTICATION_FAILED',
+      'IP_CONFIG_FAILED',
+      'ADAPTER_UNAVAILABLE',
       'NETWORK_NOT_FOUND',
       'PROFILE_NOT_FOUND',
       'PROFILE_CHANGED',

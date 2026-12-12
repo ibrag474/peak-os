@@ -24,6 +24,10 @@ vi.mock('../../services/wifi-api', () => ({
     updateProfile: vi.fn().mockResolvedValue(undefined),
     forget: vi.fn(),
     cancel: vi.fn().mockResolvedValue(undefined),
+    retrySave: vi.fn().mockResolvedValue(undefined),
+    checkConnectivity: vi
+      .fn()
+      .mockResolvedValue({ operationId: '4bf591e3-627e-4d35-a35f-2ce25f2ee07e' }),
     scan: vi.fn().mockResolvedValue({ operationId: '4bf591e3-627e-4d35-a35f-2ce25f2ee07e' }),
   },
   WifiApiError: class extends Error {},
@@ -46,6 +50,7 @@ const fixture: WifiState = {
   canConnect: true,
   canDisconnect: true,
   canScan: true,
+  canCheckConnectivity: true,
   providerAvailable: true,
   adapter: 'available',
   connection: null,
@@ -115,7 +120,7 @@ describe('Wi-Fi settings', () => {
       canDisconnect: false,
     };
     const { rerender } = render(<WifiPage query="" />);
-    expect(screen.getByText('Live Wi-Fi · Scan only')).toBeInTheDocument();
+    expect(screen.getByText('Live Wi-Fi · Scan and check')).toBeInTheDocument();
     expect(screen.getByRole('switch', { name: 'Wi-Fi' })).toBeDisabled();
     expect(
       screen.queryByRole('button', { name: 'Connect to Cedar House' }),
@@ -137,6 +142,128 @@ describe('Wi-Fi settings', () => {
     };
     rerender(<WifiPage query="" />);
     expect(screen.getByRole('alert')).toHaveTextContent(/did not authorize scanning/);
+    await userEvent.click(screen.getByRole('button', { name: 'Retry scan' }));
+    expect(wifiApi.scan).toHaveBeenCalledTimes(2);
+  });
+
+  it('separates live portal navigation from checking access and handles a failed check', async () => {
+    const user = userEvent.setup();
+    const id = fixture.instanceId;
+    const connection = {
+      network,
+      profileId: null,
+      connectivity: 'captive' as const,
+      ipAddress: null,
+      macAddress: null,
+    };
+    const live: WifiState = { ...fixture, provider: 'network-manager', connection };
+    stream.status = 'online';
+    stream.state = live;
+    const { rerender } = render(<WifiPage query="" />);
+    const link = screen.getByRole('link', { name: 'Open sign-in page' });
+    expect(link).toHaveAttribute('href', 'http://detectportal.firefox.com/canonical.html');
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(screen.queryByText('Simulate sign-in')).not.toBeInTheDocument();
+    expect(wifiApi.checkConnectivity).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Check again' }));
+    expect(wifiApi.checkConnectivity).toHaveBeenCalledWith({ networkId: network.id });
+    const operation = { id, kind: 'connectivity' as const, networkId: network.id };
+    stream.state = { ...live, operations: [operation] };
+    rerender(<WifiPage query="" />);
+    expect(screen.getByText('Checking internet access…')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Refresh' })).toBeDisabled();
+    stream.state = {
+      ...live,
+      recentOperations: [{ ...operation, result: { status: 'failed', code: 'CHECK_TIMEOUT' } }],
+    };
+    rerender(<WifiPage query="" />);
+    expect(screen.getByRole('alert')).toHaveTextContent(/timed out/);
+    expect(screen.getByText('Connected')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Check again' }));
+    stream.state = {
+      ...live,
+      connection: { ...connection, connectivity: 'internet' },
+      recentOperations: [{ ...operation, result: { status: 'success' } }],
+    };
+    rerender(<WifiPage query="" />);
+    expect(screen.getByText('Internet available')).toBeVisible();
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('keeps simulated sign-in offline, and hides recovery actions for stale or disabled checks', async () => {
+    const connection = {
+      network,
+      profileId: null,
+      connectivity: 'captive' as const,
+      ipAddress: null,
+      macAddress: null,
+    };
+    stream.status = 'online';
+    stream.state = { ...fixture, connection };
+    const { rerender } = render(<WifiPage query="" />);
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+    const signIn = screen.getByRole('button', { name: 'Simulate sign-in' });
+    signIn.focus();
+    await userEvent.keyboard('{Enter}');
+    expect(wifiApi.checkConnectivity).toHaveBeenCalledWith({
+      networkId: network.id,
+      simulateSignIn: true,
+    });
+    stream.state = {
+      ...fixture,
+      provider: 'network-manager',
+      connection,
+      providerAvailable: false,
+    };
+    rerender(<WifiPage query="" />);
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+    expect(screen.queryByText('Check again')).not.toBeInTheDocument();
+    stream.state = {
+      ...fixture,
+      provider: 'network-manager',
+      connection: { ...connection, connectivity: 'unknown' },
+      canCheckConnectivity: false,
+    };
+    rerender(<WifiPage query="" />);
+    expect(screen.getByText('Internet status unknown')).toBeVisible();
+    expect(screen.queryByText('Check again')).not.toBeInTheDocument();
+    expect(screen.queryByText('No internet access')).not.toBeInTheDocument();
+  });
+
+  it('retries a failed automatic save only for the eligible active network', async () => {
+    stream.status = 'online';
+    stream.state = {
+      ...fixture,
+      provider: 'network-manager',
+      canRememberConnection: true,
+      connection: {
+        network,
+        profileId: null,
+        connectivity: 'internet',
+        ipAddress: null,
+        macAddress: null,
+      },
+      recentOperations: [
+        {
+          id: fixture.instanceId,
+          kind: 'connect',
+          networkId: network.id,
+          result: { status: 'success', warning: 'PROFILE_SAVE_FAILED' },
+        },
+      ],
+    };
+    const { rerender } = render(<WifiPage query="" />);
+    await userEvent.click(screen.getByRole('button', { name: 'Retry save' }));
+    expect(wifiApi.retrySave).toHaveBeenCalledWith(network.id);
+    stream.state = {
+      ...stream.state,
+      connection: { ...stream.state.connection!, profileId: fixture.instanceId },
+      canRememberConnection: false,
+    };
+    rerender(<WifiPage query="" />);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('offers temporary connections with no auto-connect or system connection controls', async () => {
@@ -183,6 +310,46 @@ describe('Wi-Fi settings', () => {
     rerender(<WifiPage query="" />);
     await user.click(screen.getByRole('button', { name: 'Disconnect' }));
     expect(wifiApi.disconnect).toHaveBeenCalledOnce();
+  });
+
+  it('keeps recovery visible in the join dialog after a service outage or saved authentication failure', async () => {
+    const saved = {
+      uuid: fixture.instanceId,
+      networkId: network.id,
+      ssid: network.ssid,
+      security: network.security,
+      autoConnect: false,
+    };
+    const live: WifiState = { ...fixture, provider: 'network-manager', profiles: [saved] };
+    stream.state = live;
+    stream.status = 'online';
+    const user = userEvent.setup();
+    const { rerender } = render(<WifiPage query="" />);
+    await user.click(screen.getByRole('button', { name: 'Details for Cedar House' }));
+    await user.click(screen.getByRole('button', { name: 'Connect' }));
+    stream.status = 'unavailable';
+    rerender(<WifiPage query="" />);
+    const join = within(screen.getByRole('dialog'));
+    expect(join.getByRole('alert')).toHaveTextContent('Wi-Fi service unavailable');
+    expect(join.getByRole('button', { name: 'Connect' })).toBeDisabled();
+    stream.status = 'online';
+    rerender(<WifiPage query="" />);
+    await user.click(join.getByRole('button', { name: 'Connect' }));
+    stream.state = {
+      ...live,
+      recentOperations: [
+        {
+          id: fixture.instanceId,
+          kind: 'connect',
+          networkId: network.id,
+          result: { status: 'failed', code: 'AUTHENTICATION_FAILED' },
+        },
+      ],
+    };
+    rerender(<WifiPage query="" />);
+    await user.click(screen.getByRole('button', { name: 'Review saved network' }));
+    expect(screen.getByRole('button', { name: 'Forget network…' })).toBeVisible();
+    expect(wifiApi.forget).not.toHaveBeenCalled();
   });
 
   it('saves after connecting and reconnects using the saved profile', async () => {

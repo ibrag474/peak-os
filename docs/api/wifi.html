@@ -63,12 +63,12 @@
         </p>
         <p>
           Live mode requires the local terminal credential before issuing a cookie. Live sessions
-          can read state, subscribe to events, and start scans. Connect, cancel, and disconnect
-          require <code>wifi:connect</code> from the simulator or either opt-in live connection
-          mode. Saved-network writes require <code>wifi:profiles</code>. The simulator and
-          saved-network mode grant this scope. Connecting to a new network in saved-network mode
-          requires both scopes. Radio changes require <code>wifi:manage</code>, available in the
-          simulator.
+          can read state, subscribe to events, and start scans. All Settings modes also have
+          <code>wifi:check</code> for connectivity checks. Connect, cancel, and disconnect require
+          <code>wifi:connect</code> from the simulator or either opt-in live connection mode.
+          Saved-network writes require <code>wifi:profiles</code>. The simulator and saved-network
+          mode grant this scope. Connecting to a new network in saved-network mode requires both
+          scopes. Radio changes require <code>wifi:manage</code>, available in the simulator.
         </p>
         <table>
           <thead>
@@ -92,6 +92,15 @@
             <tr>
               <td><code>POST /scan</code></td>
               <td>Empty</td>
+              <td>202 operation ID</td>
+            </tr>
+            <tr>
+              <td><code>POST /connectivity</code></td>
+              <td>
+                Current <code>networkId</code> string. Only the simulator on a captive network
+                accepts the optional flag <code>simulateSignIn: true</code>. No destination or
+                credentials are accepted.
+              </td>
               <td>202 operation ID</td>
             </tr>
             <tr>
@@ -137,9 +146,9 @@
               <td><code>DELETE /profiles/:uuid</code></td>
               <td>Profile UUID</td>
               <td>
-                200 snapshot after removal. Live mode deactivates the matching active profile
-                first and checks the updated connection and profile list. Failure to verify
-                removal returns 503 <code>PROFILE_FAILED</code>. Refresh state before retrying.
+                200 snapshot after removal. Live mode deactivates the matching active profile first
+                and checks the updated connection and profile list. Failure to verify removal
+                returns 503 <code>PROFILE_FAILED</code>. Refresh state before retrying.
               </td>
             </tr>
           </tbody>
@@ -149,6 +158,10 @@
         <pre><code>{
   "networkId": "net_N4kt",
   "autoConnect": false
+}</code></pre>
+        <h3>Check internet access on Corner Café</h3>
+        <pre><code>{
+  "networkId": "net_H1vj"
 }</code></pre>
         <h3>Accepted operation</h3>
         <pre><code>{
@@ -165,6 +178,7 @@
   "canConnect": true,
   "canDisconnect": true,
   "canScan": true,
+  "canCheckConnectivity": false,
   "providerAvailable": true,
   "adapter": "available",
   "enabled": false,
@@ -209,6 +223,16 @@ data: {"instanceId":"4bf591e3-627e-4d35-a35f-2ce25f2ee07e","revision":9}
           phase. If saving fails, the connection result is <code>success</code> with the warning
           <code>PROFILE_SAVE_FAILED</code>. Existing saved profiles are reused by UUID.
         </p>
+        <p>
+          <code>canCheckConnectivity</code> indicates an active connection with check support.
+          Submit a check when no other operation is pending. The <code>connectivity</code> operation
+          is separate from <code>scan</code> and <code>connect</code>. A successful check means a
+          new observation is available. Read <code>connection.connectivity</code> for the actual
+          result, which may still be <code>captive</code>, <code>limited</code>, or
+          <code>unknown</code>. Live checks have a 25-second overall deadline. They can fail earlier
+          on a D-Bus timeout. Check failures leave Wi-Fi associated unless the underlying connection
+          changes.
+        </p>
         <h2>Error codes</h2>
         <pre><code>{
   "error": {
@@ -233,7 +257,9 @@ data: {"instanceId":"4bf591e3-627e-4d35-a35f-2ce25f2ee07e","revision":9}
           <li>
             <strong>409</strong> <code>CONFLICT</code>, <code>RADIO_DISABLED</code>,
             <code>ADAPTER_UNAVAILABLE</code>, <code>HARDWARE_BLOCKED</code>, or
-            <code>PROFILE_CHANGED</code>.
+            <code>PROFILE_CHANGED</code>. A stale check target returns
+            <code>CONNECTION_CHANGED</code>. Unavailable system checks return
+            <code>CHECK_DISABLED</code>.
           </li>
           <li>
             <strong>422</strong> <code>UNSUPPORTED_SECURITY</code>. <strong>500</strong>
@@ -244,9 +270,12 @@ data: {"instanceId":"4bf591e3-627e-4d35-a35f-2ce25f2ee07e","revision":9}
             <code>AUTHENTICATION_FAILED</code> or <code>CONNECTION_DENIED</code> (live),
             <code>NETWORK_NOT_FOUND</code> (an access point vanished during live activation),
             <code>CONNECTION_FAILED</code>, <code>CONNECTION_TIMEOUT</code>,
-            <code>SCAN_DENIED</code>, <code>SCAN_FAILED</code>, or <code>SCAN_TIMEOUT</code>. A
-            provider outage uses <code>PROVIDER_UNAVAILABLE</code> as an operation result or HTTP
-            503. <code>PROFILE_FAILED</code> is HTTP 503 for a profile operation failure.
+            <code>IP_CONFIG_FAILED</code>, <code>ADAPTER_UNAVAILABLE</code>,
+            <code>CHECK_DENIED</code>, <code>CHECK_TIMEOUT</code>, <code>CHECK_FAILED</code>,
+            <code>CHECK_DISABLED</code>, <code>CONNECTION_CHANGED</code>, <code>SCAN_DENIED</code>,
+            <code>SCAN_FAILED</code>, or <code>SCAN_TIMEOUT</code>. A provider outage uses
+            <code>PROVIDER_UNAVAILABLE</code> as an operation result or HTTP 503.
+            <code>PROFILE_FAILED</code> is HTTP 503 for a profile operation failure.
           </li>
         </ul>
       </main>

@@ -16,9 +16,10 @@ import {
   Switch,
   WiFiSignalIcon,
 } from '@peak-os/ui';
-import { errorMessages, securityNames, type Network } from '@peak-os/contracts';
+import { errorMessages, securityNames, type Network, type Profile } from '@peak-os/contracts';
 import { wifiApi, WifiApiError } from '../../services/wifi-api';
 import { DetailsDialog } from './components/DetailsDialog';
+import { InternetStatus } from './components/InternetStatus';
 import { JoinDialog } from './components/JoinDialog';
 import { NetworkRow } from './components/NetworkRow';
 import { useWifi } from './hooks/useWifi';
@@ -56,42 +57,34 @@ export function WifiPage({ query }: { query: string }) {
   const saveWarning =
     connection &&
     !connection.profileId &&
+    state?.canRememberConnection &&
     lastJoin?.networkId === connection.network.id &&
     lastJoin.result.status === 'success' &&
     lastJoin.result.warning
       ? errorMessages[lastJoin.result.warning]
       : undefined;
   const scanning = state?.scan.status === 'scanning';
+  const checking = state?.operations.some(({ kind }) => kind === 'connectivity');
   const online = status === 'online';
-  const canManage = Boolean(online && state?.providerAvailable && state.canManage);
-  const canManageProfiles = Boolean(
-    online && state?.providerAvailable && state.canManageProfiles && !connecting && !scanning,
-  );
-  const canScan = Boolean(online && state?.providerAvailable && state.canScan);
+  const unavailable = !online || !state?.providerAvailable;
+  const dialogMessage = unavailable
+    ? 'Wi-Fi service unavailable. Settings will retry automatically.'
+    : dialogError;
+  const idle = !unavailable && !checking && !connecting && !scanning;
+  const canManage = !unavailable && state.canManage;
+  const canManageProfiles = idle && state.canManageProfiles;
+  const canScan = !unavailable && !checking && state.canScan;
   const scanResult = state?.recentOperations.find(({ id }) => id === scanAttempt)?.result;
   const live = state?.provider === 'network-manager';
-  const canConnect = Boolean(
-    online &&
-    state?.providerAvailable &&
-    state.canConnect &&
-    state.enabled &&
-    (!live || state.canScan) &&
-    !connecting &&
-    !scanning,
-  );
-  const canDisconnect = Boolean(
-    online &&
-    state?.providerAvailable &&
-    state.canDisconnect &&
-    !connecting &&
-    (!live || !scanning),
-  );
+  const canConnect = idle && state.canConnect && state.enabled && (!live || state.canScan);
+  const canDisconnect =
+    !unavailable && !checking && !connecting && state.canDisconnect && (!live || !scanning);
   const runtime = live
     ? state?.canManageProfiles
       ? 'Live Wi-Fi · Saved networks'
       : state?.canConnect
         ? 'Live Wi-Fi · Temporary connections'
-        : 'Live Wi-Fi · Scan only'
+        : 'Live Wi-Fi · Scan and check'
     : 'Simulated Wi-Fi';
   const selectedConnection =
     connection?.network.id === selection?.networkId &&
@@ -172,9 +165,18 @@ export function WifiPage({ query }: { query: string }) {
     });
   }
 
+  function showProfile({ networkId, ssid, security, uuid }: Profile) {
+    show({ id: networkId, ssid, security }, 'details', uuid);
+  }
+
+  function scan() {
+    setScanAttempt(undefined);
+    void run(wifiApi.scan, 'page', ({ operationId }) => setScanAttempt(operationId));
+  }
+
   function closeJoin() {
-    if (connecting?.phase === 'saving' && connecting.id === joinOperation) return;
-    if (online && joinOperation) {
+    if (!unavailable && connecting?.phase === 'saving' && connecting.id === joinOperation) return;
+    if (!unavailable && joinOperation) {
       void run(
         async () => {
           try {
@@ -218,13 +220,7 @@ export function WifiPage({ query }: { query: string }) {
           key={profile.uuid}
           profile={profile}
           network={state?.networks.find(({ id }) => id === profile.networkId)}
-          onDetails={() =>
-            show(
-              { id: profile.networkId, ssid: profile.ssid, security: profile.security },
-              'details',
-              profile.uuid,
-            )
-          }
+          onDetails={() => showProfile(profile)}
         />
       ))}
     </SettingsGroup>
@@ -270,16 +266,36 @@ export function WifiPage({ query }: { query: string }) {
           <Button onClick={() => setForgetNotice(undefined)}>Dismiss</Button>
         </div>
       )}
-      {saveWarning && (
-        <p className={styles.errorText} role="alert">
-          {saveWarning}
-        </p>
+      {saveWarning && connection && (
+        <div className={styles.notice} role="alert">
+          <div>{saveWarning}</div>
+          <Button
+            disabled={busy || !canManageProfiles}
+            onClick={() => void run(() => wifiApi.retrySave(connection.network.id), 'page')}
+          >
+            Retry save
+          </Button>
+        </div>
       )}
 
-      {(pageError || scanResult?.status === 'failed') && (
-        <p className={styles.errorText} role="alert">
-          {pageError ?? (scanResult?.status === 'failed' && errorMessages[scanResult.code])}
-        </p>
+      {pageError ? (
+        <div className={styles.notice} role="alert">
+          <div>{pageError}</div>
+          <Button onClick={() => setPageError(undefined)}>Dismiss</Button>
+        </div>
+      ) : (
+        scanResult?.status === 'failed' &&
+        state?.enabled &&
+        !scanning && (
+          <div className={styles.notice} role="alert">
+            <div>{errorMessages[scanResult.code]}</div>
+            {canScan && (
+              <Button disabled={busy || !!connecting} onClick={scan}>
+                Retry scan
+              </Button>
+            )}
+          </div>
+        )
       )}
 
       {state && (
@@ -349,21 +365,33 @@ export function WifiPage({ query }: { query: string }) {
                       >
                         <Info size={19} aria-hidden="true" />
                       </Button>
-                      {(connection.connectivity === 'limited' ||
-                        connection.connectivity === 'captive') && (
-                        <p className={styles.connectivity} role="status">
-                          {connection.connectivity === 'limited'
-                            ? 'Connected without internet access'
-                            : state.provider === 'mock'
-                              ? 'Captive portal detected. This simulated network requires sign-in.'
-                              : 'Captive portal detected. Sign in to this network for internet access.'}
-                        </p>
-                      )}
                     </SettingsRow>
                   ) : (
                     <SettingsRow className={styles.muted}>
                       <WifiOff size={19} aria-hidden="true" /> Not connected
                     </SettingsRow>
+                  )}
+                  {connection && online && state.providerAvailable && (
+                    <InternetStatus
+                      key={state.instanceId + connection.network.id}
+                      connectivity={connection.connectivity}
+                      live={live}
+                      canCheck={state.canCheckConnectivity}
+                      disabled={busy || scanning || !!connecting}
+                      checking={!!checking}
+                      results={state.recentOperations}
+                      onCheck={(simulateSignIn, started) => {
+                        void run(
+                          () =>
+                            wifiApi.checkConnectivity({
+                              networkId: connection.network.id,
+                              ...(simulateSignIn ? { simulateSignIn: true } : {}),
+                            }),
+                          'page',
+                          ({ operationId }) => started(operationId),
+                        );
+                      }}
+                    />
                   )}
                   {connecting && selection?.kind !== 'join' && (
                     <SettingsRow>
@@ -404,12 +432,7 @@ export function WifiPage({ query }: { query: string }) {
                     className={styles.scanButton}
                     variant="ghost"
                     disabled={!canScan || scanning || (live && Boolean(connecting)) || busy}
-                    onClick={() => {
-                      setScanAttempt(undefined);
-                      void run(wifiApi.scan, 'page', ({ operationId }) =>
-                        setScanAttempt(operationId),
-                      );
-                    }}
+                    onClick={scan}
                   >
                     {scanning ? (
                       <>
@@ -461,12 +484,16 @@ export function WifiPage({ query }: { query: string }) {
           }
           profile={selectedProfile}
           liveMode={live ? (state?.canManageProfiles ? 'profiles' : 'temporary') : undefined}
-          saving={Boolean(connecting?.phase === 'saving' && connecting.id === joinOperation)}
+          saving={Boolean(
+            !unavailable && connecting?.phase === 'saving' && connecting.id === joinOperation,
+          )}
           savedLive={live && !!selection.profileId}
           busy={busy}
-          pending={Boolean(online && joinOperation)}
+          pending={Boolean(!unavailable && joinOperation)}
+          unavailable={unavailable}
+          onReviewProfile={selectedProfile ? () => showProfile(selectedProfile) : undefined}
           result={result}
-          error={dialogError}
+          error={dialogMessage}
           onClose={closeJoin}
           onSubmit={(password, autoConnect) => {
             if (!state || !canConnect) {
@@ -503,7 +530,7 @@ export function WifiPage({ query }: { query: string }) {
           showDisconnect={Boolean(state?.canDisconnect)}
           canDisconnect={canDisconnect}
           busy={busy}
-          error={dialogError}
+          error={dialogMessage}
           onClose={() => select(undefined)}
           onJoin={() => {
             if (selectedNetwork) show(selectedNetwork, 'join', selectedProfile?.uuid);

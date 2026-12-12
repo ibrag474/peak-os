@@ -9,6 +9,7 @@ import {
   sessionResponse,
   wifiState,
   type ConnectRequest,
+  type ConnectivityRequest,
   type ProfileRequest,
   type ErrorCode,
 } from '@peak-os/contracts';
@@ -80,6 +81,10 @@ export const wifiApi = {
   },
   eventsUrl: WIFI_API + '/events',
   scan: () => request(WIFI_API + '/scan', operationResponse, 'POST'),
+  checkConnectivity: (body: ConnectivityRequest) =>
+    request(WIFI_API + '/connectivity', operationResponse, 'POST', body),
+  retrySave: (networkId: string) =>
+    request(WIFI_API + '/profiles', wifiState, 'POST', { networkId }),
   setEnabled: (enabled: boolean) => request(WIFI_API + '/radio', wifiState, 'PUT', { enabled }),
   connect: (body: ConnectRequest) =>
     request(WIFI_API + '/connect', operationResponse, 'POST', body),

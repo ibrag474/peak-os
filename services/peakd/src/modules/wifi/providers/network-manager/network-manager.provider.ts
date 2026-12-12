@@ -4,6 +4,7 @@ import type {
   ActiveOperation,
   CompletedOperation,
   ConnectRequest,
+  ConnectivityRequest,
   ErrorCode,
   OperationResponse,
   Network,
@@ -30,6 +31,7 @@ type Options = {
   idleMs?: number;
   scanPollMs?: number;
   scanTimeoutMs?: number;
+  checkTimeoutMs?: number;
   connectTimeoutMs?: number;
   activate?: Activate;
   profiles?: NetworkManagerProfiles;
@@ -43,6 +45,12 @@ type JoinAttempt = Pending & {
   profileId?: string;
   saving?: boolean;
 };
+type CheckAttempt = Pending & {
+  kind: 'connectivity';
+  accepted: boolean;
+  controller: AbortController;
+};
+type Attempt = ScanAttempt | JoinAttempt | CheckAttempt;
 type ActiveProfile = Parameters<NetworkManagerProfiles['remember']>[0];
 type OwnedConnection = { path: string; uuid: string; activation: Activation };
 
@@ -65,7 +73,7 @@ export class NetworkManagerProvider implements WifiProvider {
   readonly kind = 'network-manager';
   private state: WifiState;
   private target?: ScanTarget;
-  private pending?: ScanAttempt | JoinAttempt;
+  private pending?: Attempt;
   private accessPoints = new Map<string, AccessPoint>();
   private owned?: OwnedConnection;
   private active?: ActiveProfile;
@@ -90,6 +98,7 @@ export class NetworkManagerProvider implements WifiProvider {
       idleMs: 8000,
       scanPollMs: 1000,
       scanTimeoutMs: 20000,
+      checkTimeoutMs: 25000,
       connectTimeoutMs: 45000,
       ...options,
     };
@@ -106,6 +115,7 @@ export class NetworkManagerProvider implements WifiProvider {
       canConnect: Boolean(this.activate),
       canDisconnect: false,
       canScan: false,
+      canCheckConnectivity: false,
       providerAvailable: true,
       adapter: 'missing',
       enabled: false,
@@ -157,7 +167,7 @@ export class NetworkManagerProvider implements WifiProvider {
     return { discovery, profiles };
   }
 
-  private async observe(signal: AbortSignal, observing?: ScanAttempt | JoinAttempt) {
+  private async observe(signal: AbortSignal, observing?: Attempt) {
     if (this.changingProfile) return;
     const revision = this.mutationRevision;
     const { discovery, profiles } = await this.readSnapshot(signal);
@@ -166,11 +176,7 @@ export class NetworkManagerProvider implements WifiProvider {
     }
   }
 
-  private apply(
-    discovery: Discovery,
-    rawProfiles: RawProfile[],
-    observing?: ScanAttempt | JoinAttempt,
-  ) {
+  private apply(discovery: Discovery, rawProfiles: RawProfile[], observing?: Attempt) {
     const target = discovery.target;
     const previous = this.target;
     this.target = target;
@@ -238,11 +244,25 @@ export class NetworkManagerProvider implements WifiProvider {
         discovery.connection,
       ),
       canScan: Boolean(target),
+      canCheckConnectivity: Boolean(discovery.connection && discovery.canCheckConnectivity),
       canDisconnect: Boolean(ownsActivation || activeProfile),
       providerAvailable: true,
       scan: { ...this.state.scan, lastCompletedAt },
     };
 
+    const check = this.pending;
+    if (check?.kind === 'connectivity') {
+      if (next.connection?.network.id !== check.operation.networkId) {
+        this.complete({ status: 'failed', code: 'CONNECTION_CHANGED' }, next);
+      } else if (!next.canCheckConnectivity) {
+        this.complete({ status: 'failed', code: 'CHECK_DISABLED' }, next);
+      } else if (observing === check) {
+        this.complete({ status: 'success' }, next);
+      } else {
+        this.publish(next);
+      }
+      return;
+    }
     if (observing?.kind === 'scan' && this.pending === observing) {
       if (
         !target ||
@@ -328,7 +348,9 @@ export class NetworkManagerProvider implements WifiProvider {
   private async refresh() {
     this.refreshing = true;
     const observing =
-      this.pending?.kind === 'scan' && !this.pending.accepted ? undefined : this.pending;
+      this.pending && this.pending.kind !== 'connect' && !this.pending.accepted
+        ? undefined
+        : this.pending;
     try {
       await this.observe(
         AbortSignal.any([this.controller.signal, AbortSignal.timeout(10000)]),
@@ -341,6 +363,7 @@ export class NetworkManagerProvider implements WifiProvider {
         ...this.state,
         providerAvailable: false,
         canScan: false,
+        canCheckConnectivity: false,
         canDisconnect: false,
         canRememberConnection: false,
       };
@@ -365,6 +388,52 @@ export class NetworkManagerProvider implements WifiProvider {
   private requireIdle() {
     if (this.pending || this.releasing.size || this.changingProfile) {
       throw new ApiError('CONFLICT', 409);
+    }
+  }
+
+  checkConnectivity({ networkId, simulateSignIn }: ConnectivityRequest): OperationResponse {
+    if (simulateSignIn) throw new ApiError('INVALID_REQUEST', 400);
+    this.requireReady();
+    if (this.state.connection?.network.id !== networkId)
+      throw new ApiError('CONNECTION_CHANGED', 409);
+    if (!this.state.canCheckConnectivity) throw new ApiError('CHECK_DISABLED', 409);
+    const operation = { id: randomUUID(), kind: 'connectivity', networkId } as const;
+    const timeout = setTimeout(
+      () => this.complete({ status: 'failed', code: 'CHECK_TIMEOUT' }),
+      this.options.checkTimeoutMs,
+    );
+    timeout.unref();
+    const attempt: CheckAttempt = {
+      kind: 'connectivity',
+      operation,
+      timeout,
+      controller: new AbortController(),
+      accepted: false,
+    };
+    this.pending = attempt;
+    this.publish({ ...this.state, operations: [operation] });
+    void this.requestCheck(attempt);
+    return { operationId: operation.id };
+  }
+
+  private async requestCheck(attempt: CheckAttempt) {
+    try {
+      await this.bus.checkConnectivity(attempt.controller.signal);
+      if (this.pending !== attempt) return;
+      // Only a discovery started after the method returned can confirm this check.
+      attempt.accepted = true;
+      this.schedule(0);
+    } catch (error) {
+      if (this.pending !== attempt) return;
+      const reason = error instanceof BusError ? error.reason : undefined;
+      const code =
+        reason === 'denied'
+          ? 'CHECK_DENIED'
+          : reason === 'timeout'
+            ? 'CHECK_TIMEOUT'
+            : 'CHECK_FAILED';
+      this.complete({ status: 'failed', code });
+      this.schedule(0);
     }
   }
 
@@ -411,7 +480,13 @@ export class NetworkManagerProvider implements WifiProvider {
       if (this.pending !== attempt) return;
       const reason = error instanceof BusError ? error.reason : undefined;
       const code: ErrorCode =
-        reason === 'denied' ? 'SCAN_DENIED' : reason === 'busy' ? 'CONFLICT' : 'SCAN_FAILED';
+        reason === 'denied'
+          ? 'SCAN_DENIED'
+          : reason === 'timeout'
+            ? 'SCAN_TIMEOUT'
+            : reason === 'busy'
+              ? 'CONFLICT'
+              : 'SCAN_FAILED';
       this.complete({ status: 'failed', code });
     }
   }
@@ -421,6 +496,7 @@ export class NetworkManagerProvider implements WifiProvider {
     if (!attempt) return;
     clearTimeout(attempt.timeout);
     this.pending = undefined;
+    if (attempt.kind === 'connectivity') attempt.controller.abort();
     if (attempt.kind === 'connect' && result.status !== 'success') this.release(attempt.activation);
     const completed: CompletedOperation = { ...attempt.operation, result };
     this.publish({
@@ -532,7 +608,12 @@ export class NetworkManagerProvider implements WifiProvider {
     }
     return this.changeProfiles(async (store, signal) => {
       await store.disconnect(active, signal);
-      this.publish({ ...this.state, connection: null, canDisconnect: false });
+      this.publish({
+        ...this.state,
+        connection: null,
+        canDisconnect: false,
+        canCheckConnectivity: false,
+      });
     });
   }
 
@@ -622,6 +703,7 @@ export class NetworkManagerProvider implements WifiProvider {
     this.controller.abort();
     clearTimeout(this.timer);
     clearTimeout(this.pending?.timeout);
+    if (this.pending?.kind === 'connectivity') this.pending.controller.abort();
     if (this.pending?.kind === 'connect' && this.pending.activation !== this.owned?.activation)
       this.pending.activation.stop();
     this.owned?.activation.stop();

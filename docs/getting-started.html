@@ -74,6 +74,13 @@ npm run dev</code></pre>
           Select <strong>Common Ground</strong>, try an incorrect password, then retry with
           <code>common-demo-24</code>.
         </p>
+        <h2>Practice portal recovery offline</h2>
+        <pre><code>PEAK_WIFI_SCENARIO=check-failure PEAK_WIFI_DETERMINISTIC=1 npm run dev</code></pre>
+        <p>
+          On Corner Café, select <strong>Check again</strong> to trigger a simulated failure. Select
+          <strong>Simulate sign-in</strong> to restore access. See
+          <a href="modules/wifi.html#internet">Internet access and sign-in</a> for live testing.
+        </p>
         <h2>Run the compiled app</h2>
         <pre><code>npm run build
 npm run start</code></pre>

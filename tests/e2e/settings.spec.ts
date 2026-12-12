@@ -106,3 +106,22 @@ test('fits desktop light, tablet dark, and narrow keyboard navigation', async ({
   await page.keyboard.press('Escape');
   await expect(entry).toBeFocused();
 });
+
+test('checks and clears a simulated captive portal without leaving Settings', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 720 });
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Connect to Corner Café' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Connect', exact: true }).click();
+  const current = page.getByRole('region', { name: 'Current network' });
+  await expect(current.getByText('Sign-in required')).toBeVisible();
+  await expect(current.getByRole('link')).toHaveCount(0);
+  await current.getByRole('button', { name: 'Check again' }).click();
+  await expect(current.getByText('Sign-in still required')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  await current.getByRole('button', { name: 'Simulate sign-in' }).press('Enter');
+  await expect(current.getByText('Internet available')).toBeVisible();
+  await page.reload();
+  await current.getByRole('button', { name: 'Details for Corner Café' }).click();
+  await expect(page.getByRole('dialog').getByText('Internet available')).toBeVisible();
+});

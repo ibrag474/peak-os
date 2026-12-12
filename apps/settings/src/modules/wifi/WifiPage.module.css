@@ -76,10 +76,50 @@
   font-weight: 650;
 }
 .connectivity {
-  flex: 0 0 100%;
-  padding: 0 4px 11px;
-  margin: -4px 0 0;
+  flex-wrap: wrap;
+  padding-block: 12px;
+}
+.internetMessage {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  flex: 1 1 240px;
+  min-width: 0;
   color: var(--warning);
+}
+.internetMessage svg {
+  margin-top: 2px;
+  flex-shrink: 0;
+}
+.internetMessage p {
+  margin: 3px 0 0;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.internetMessage .checkError {
+  color: var(--danger);
+}
+.internetActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.internetActions a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--target);
+  padding-inline: var(--space-2);
+  color: var(--accent);
+  font-weight: 600;
+  text-underline-offset: 3px;
+}
+.restored {
+  color: var(--positive);
+}
+.restored span {
+  flex: 1;
 }
 .scanButton {
   color: var(--accent);

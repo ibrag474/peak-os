@@ -33,6 +33,12 @@ export const errorCode = z.enum([
   'CONNECTION_DENIED',
   'CONNECTION_FAILED',
   'CONNECTION_TIMEOUT',
+  'IP_CONFIG_FAILED',
+  'CONNECTION_CHANGED',
+  'CHECK_DISABLED',
+  'CHECK_DENIED',
+  'CHECK_FAILED',
+  'CHECK_TIMEOUT',
   'INTERNAL_ERROR',
 ]);
 export type ErrorCode = z.infer<typeof errorCode>;
@@ -79,7 +85,7 @@ export type Connection = z.infer<typeof connectionSchema>;
 
 const operationFields = {
   id: operationId,
-  kind: z.enum(['scan', 'connect']),
+  kind: z.enum(['scan', 'connect', 'connectivity']),
   networkId: networkId.optional(),
 };
 export const activeOperation = z.strictObject({
@@ -110,6 +116,7 @@ export const wifiState = z.strictObject({
   canConnect: z.boolean(),
   canDisconnect: z.boolean(),
   canScan: z.boolean(),
+  canCheckConnectivity: z.boolean(),
   providerAvailable: z.boolean(),
   adapter: z.enum(['available', 'missing', 'blocked']),
   enabled: z.boolean(),
@@ -136,6 +143,11 @@ export const connectRequest = z.strictObject({
   autoConnect: z.boolean().optional(),
 });
 export type ConnectRequest = z.infer<typeof connectRequest>;
+export const connectivityRequest = z.strictObject({
+  networkId,
+  simulateSignIn: z.literal(true).optional(),
+});
+export type ConnectivityRequest = z.infer<typeof connectivityRequest>;
 export const rememberRequest = z.strictObject({ networkId });
 export const profileRequest = z.strictObject({ autoConnect: z.boolean() });
 export type ProfileRequest = z.infer<typeof profileRequest>;
@@ -183,5 +195,12 @@ export const errorMessages: Record<ErrorCode, string> = {
   CONNECTION_DENIED: 'NetworkManager did not authorize connecting from this session.',
   CONNECTION_FAILED: 'Could not join this network. Try again.',
   CONNECTION_TIMEOUT: 'The connection timed out. Try again.',
+  IP_CONFIG_FAILED:
+    'The network could not assign a usable IP address. Retry or choose another network.',
+  CONNECTION_CHANGED: 'The Wi-Fi connection changed. Check the current network and try again.',
+  CHECK_DISABLED: 'Internet checks are unavailable in the system network settings.',
+  CHECK_DENIED: 'NetworkManager did not authorize an internet check.',
+  CHECK_FAILED: 'Could not check internet access. Try again.',
+  CHECK_TIMEOUT: 'The internet check timed out. Try again.',
   INTERNAL_ERROR: 'Peak OS could not complete the request. Try again.',
 };

@@ -17,6 +17,8 @@ export function JoinDialog({
   saving = false,
   busy,
   pending,
+  unavailable = false,
+  onReviewProfile,
   result,
   error,
   onSubmit,
@@ -29,6 +31,8 @@ export function JoinDialog({
   saving?: boolean;
   busy: boolean;
   pending: boolean;
+  unavailable?: boolean;
+  onReviewProfile?: () => void;
   result?: CompletedOperation['result'];
   error?: string;
   onSubmit: (password: string | undefined, autoConnect: boolean) => void;
@@ -51,7 +55,7 @@ export function JoinDialog({
         className={styles.form}
         onSubmit={(event) => {
           event.preventDefault();
-          if (busy || pending) return;
+          if (busy || pending || unavailable) return;
           onSubmit(requiresPassword ? password : undefined, !liveMode && automatic);
           setPassword('');
         }}
@@ -103,13 +107,21 @@ export function JoinDialog({
           <LoadingIndicator label={saving ? 'Saving network…' : 'Connecting…'} />
         )}
         <div className={styles.dialogActions}>
+          {savedLive &&
+            result?.status === 'failed' &&
+            result.code === 'AUTHENTICATION_FAILED' &&
+            onReviewProfile && (
+              <Button onClick={onReviewProfile} disabled={unavailable || busy}>
+                Review saved network
+              </Button>
+            )}
           <Button onClick={onClose} disabled={busy || saving}>
             {pending ? 'Cancel connection' : 'Cancel'}
           </Button>
           <Button
             variant="primary"
             type="submit"
-            disabled={busy || pending || (requiresPassword && !password)}
+            disabled={busy || pending || unavailable || (requiresPassword && !password)}
           >
             Connect
           </Button>
