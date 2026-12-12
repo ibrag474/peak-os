@@ -1,11 +1,22 @@
 import { randomUUID } from 'node:crypto';
 import type {
-  ActiveOperation, CompletedOperation, ConnectRequest, Network, OperationResponse,
-  Profile, ProfileRequest, WifiState,
+  ActiveOperation,
+  CompletedOperation,
+  ConnectRequest,
+  Network,
+  OperationResponse,
+  Profile,
+  ProfileRequest,
+  WifiState,
 } from '@peak-os/contracts';
 import { ApiError } from '../../../errors.ts';
 import type { WifiProvider } from '../wifi.provider.ts';
-import { createFixture, demoNetworkIds, type MockNetwork, type Scenario } from './mock.scenarios.ts';
+import {
+  createFixture,
+  demoNetworkIds,
+  type MockNetwork,
+  type Scenario,
+} from './mock.scenarios.ts';
 
 interface MockOptions {
   scenario?: Scenario;
@@ -33,15 +44,27 @@ class MockWifiProvider implements WifiProvider {
 
   constructor(options: MockOptions = {}) {
     this.options = {
-      scenario: 'demo', scanMs: 850, connectMs: 1250, timeoutMs: 4200, backgroundMs: 14000, ...options,
+      scenario: 'demo',
+      scanMs: 850,
+      connectMs: 1250,
+      timeoutMs: 4200,
+      backgroundMs: 14000,
+      ...options,
     };
     const fixture = createFixture(this.options.scenario);
     this.catalog = fixture.networks;
     this.state = {
-      instanceId: randomUUID(), revision: 0, provider: 'mock',
-      adapter: fixture.adapter, enabled: fixture.enabled, connection: null,
-      profiles: [], networks: [], scan: { status: 'idle', lastCompletedAt: null },
-      operations: [], recentOperations: [],
+      instanceId: randomUUID(),
+      revision: 0,
+      provider: 'mock',
+      adapter: fixture.adapter,
+      enabled: fixture.enabled,
+      connection: null,
+      profiles: [],
+      networks: [],
+      scan: { status: 'idle', lastCompletedAt: null },
+      operations: [],
+      recentOperations: [],
     };
     for (const id of fixture.saved) this.save(this.find(id), id !== demoNetworkIds.library);
     if (this.state.enabled) this.state.networks = this.visibleNetworks();
@@ -86,11 +109,16 @@ class MockWifiProvider implements WifiProvider {
 
   private visibleNetworks(): Network[] {
     const rotate = (this.ticks + Math.floor(this.scans / 2)) % 2 === 1;
-    return sortNetworks(this.catalog
-      .filter(({ id }) => id !== demoNetworkIds.rotating || rotate)
-      .map(({ id, ssid, security, signal }, index) => ({
-        id, ssid, security, signal: signal + ((this.ticks + index) % 3 - index % 3),
-      })));
+    return sortNetworks(
+      this.catalog
+        .filter(({ id }) => id !== demoNetworkIds.rotating || rotate)
+        .map(({ id, ssid, security, signal }, index) => ({
+          id,
+          ssid,
+          security,
+          signal: signal + (((this.ticks + index) % 3) - (index % 3)),
+        })),
+    );
   }
 
   private updateEnvironment(): void {
@@ -102,8 +130,12 @@ class MockWifiProvider implements WifiProvider {
       const updated = this.state.networks.find(({ id }) => id === connection.network.id);
       if (updated) connection.network = updated;
       const defaultConnectivity = this.find(connection.network.id).connectivity ?? 'internet';
-      connection.connectivity = this.options.scenario === 'demo' && this.ticks % 7 === 6
-        && defaultConnectivity === 'internet' ? 'limited' : defaultConnectivity;
+      connection.connectivity =
+        this.options.scenario === 'demo' &&
+        this.ticks % 7 === 6 &&
+        defaultConnectivity === 'internet'
+          ? 'limited'
+          : defaultConnectivity;
     }
     this.publish();
   }
@@ -114,7 +146,13 @@ class MockWifiProvider implements WifiProvider {
       existing.autoConnect = autoConnect;
       return existing;
     }
-    const profile = { uuid: randomUUID(), networkId: network.id, ssid: network.ssid, security: network.security, autoConnect };
+    const profile = {
+      uuid: randomUUID(),
+      networkId: network.id,
+      ssid: network.ssid,
+      security: network.security,
+      autoConnect,
+    };
     this.state.profiles.push(profile);
     return profile;
   }
@@ -123,9 +161,14 @@ class MockWifiProvider implements WifiProvider {
     const profile = this.save(network, autoConnect);
     this.state.connection = {
       network: this.state.networks.find(({ id }) => id === network.id) ?? {
-        id: network.id, ssid: network.ssid, security: network.security, signal: network.signal,
+        id: network.id,
+        ssid: network.ssid,
+        security: network.security,
+        signal: network.signal,
       },
-      profileId: profile.uuid, ipAddress: '192.168.42.23', macAddress: '02:50:45:41:4b:01',
+      profileId: profile.uuid,
+      ipAddress: '192.168.42.23',
+      macAddress: '02:50:45:41:4b:01',
       connectivity: network.connectivity ?? 'internet',
     };
   }
@@ -143,10 +186,13 @@ class MockWifiProvider implements WifiProvider {
   ): OperationResponse {
     const operation = { id: randomUUID(), ...fields };
     this.state.operations.push(operation);
-    this.timers.set(operation.id, setTimeout(() => {
-      this.complete(operation, finish());
-      this.publish();
-    }, ms));
+    this.timers.set(
+      operation.id,
+      setTimeout(() => {
+        this.complete(operation, finish());
+        this.publish();
+      }, ms),
+    );
     this.publish();
     return { operationId: operation.id };
   }
@@ -155,7 +201,10 @@ class MockWifiProvider implements WifiProvider {
     clearTimeout(this.timers.get(operation.id));
     this.timers.delete(operation.id);
     this.state.operations = this.state.operations.filter(({ id }) => id !== operation.id);
-    this.state.recentOperations = [{ ...operation, result }, ...this.state.recentOperations].slice(0, 12);
+    this.state.recentOperations = [{ ...operation, result }, ...this.state.recentOperations].slice(
+      0,
+      12,
+    );
     if (operation.kind === 'scan') this.state.scan.status = 'idle';
   }
 
@@ -164,7 +213,8 @@ class MockWifiProvider implements WifiProvider {
     if (enabled === this.state.enabled) return this.getState();
     this.state.enabled = enabled;
     if (!enabled) {
-      for (const operation of this.state.operations) this.complete(operation, { status: 'cancelled' });
+      for (const operation of this.state.operations)
+        this.complete(operation, { status: 'cancelled' });
       this.state.networks = [];
       this.state.connection = null;
       this.state.scan.lastCompletedAt = null;
@@ -172,7 +222,10 @@ class MockWifiProvider implements WifiProvider {
     }
 
     this.scan();
-    const saved = this.state.profiles.find(({ autoConnect }) => autoConnect);
+    const visible = new Set(this.visibleNetworks().map(({ id }) => id));
+    const saved = this.state.profiles.find(
+      ({ autoConnect, networkId }) => autoConnect && visible.has(networkId),
+    );
     if (saved) this.startConnection(this.find(saved.networkId), saved.autoConnect);
     return this.getState();
   }
@@ -191,19 +244,27 @@ class MockWifiProvider implements WifiProvider {
 
   connect(request: ConnectRequest): OperationResponse {
     this.requireEnabled();
-    if (this.state.operations.some(({ kind }) => kind === 'connect')) throw new ApiError('CONFLICT', 409);
+    if (this.state.operations.some(({ kind }) => kind === 'connect'))
+      throw new ApiError('CONFLICT', 409);
     const network = this.find(request.networkId);
-    if (!this.state.networks.some(({ id }) => id === network.id)) throw new ApiError('NETWORK_NOT_FOUND', 404);
+    if (!this.state.networks.some(({ id }) => id === network.id))
+      throw new ApiError('NETWORK_NOT_FOUND', 404);
     if (network.security === 'enterprise') throw new ApiError('UNSUPPORTED_SECURITY', 422);
     const saved = this.state.profiles.find(({ networkId }) => networkId === network.id);
-    const valid = network.security === 'open' ||
+    const valid =
+      network.security === 'open' ||
       (request.password === undefined ? Boolean(saved) : request.password === network.password);
     return this.startConnection(network, request.autoConnect ?? saved?.autoConnect ?? true, valid);
   }
 
-  private startConnection(network: MockNetwork, autoConnect: boolean, valid = true): OperationResponse {
+  private startConnection(
+    network: MockNetwork,
+    autoConnect: boolean,
+    valid = true,
+  ): OperationResponse {
     const failure = valid ? network.failure : 'INCORRECT_PASSWORD';
-    const delay = failure === 'CONNECTION_TIMEOUT' ? this.options.timeoutMs : this.options.connectMs;
+    const delay =
+      failure === 'CONNECTION_TIMEOUT' ? this.options.timeoutMs : this.options.connectMs;
     return this.begin({ kind: 'connect', networkId: network.id }, delay, () => {
       if (failure) return { status: 'failed', code: failure };
       this.join(network, autoConnect);
@@ -219,7 +280,8 @@ class MockWifiProvider implements WifiProvider {
   }
 
   disconnect(): WifiState {
-    if (this.state.operations.some(({ kind }) => kind === 'connect')) throw new ApiError('CONFLICT', 409);
+    if (this.state.operations.some(({ kind }) => kind === 'connect'))
+      throw new ApiError('CONFLICT', 409);
     if (!this.state.connection) return this.getState();
     this.state.connection = null;
     return this.publish();

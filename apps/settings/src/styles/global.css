@@ -1,5 +1,14 @@
-*, *::before, *::after { box-sizing: border-box; }
-html, body, #root { min-height: 100%; margin: 0; }
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+html,
+body,
+#root {
+  min-height: 100%;
+  margin: 0;
+}
 body {
   background: var(--canvas);
   color: var(--text);
@@ -8,6 +17,18 @@ body {
   line-height: 1.45;
   -webkit-tap-highlight-color: transparent;
 }
-button, input { font: inherit; }
-a { color: var(--accent); }
-svg { flex-shrink: 0; vertical-align: middle; }
+button,
+input {
+  font: inherit;
+}
+a {
+  color: var(--accent);
+}
+svg {
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+
+body:has([role='dialog']) {
+  overflow: hidden;
+}

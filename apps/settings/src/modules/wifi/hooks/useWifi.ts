@@ -37,7 +37,8 @@ export function useWifi() {
       next.addEventListener('wifi-state', (message: MessageEvent<string>) => {
         try {
           const event = wifiEvent.parse(JSON.parse(message.data));
-          if (snapshot?.instanceId !== event.instanceId || snapshot.revision < event.revision) sync();
+          if (snapshot?.instanceId !== event.instanceId || snapshot.revision < event.revision)
+            sync();
         } catch {
           sync();
         }
@@ -56,7 +57,11 @@ export function useWifi() {
         try {
           const next = await wifiApi.state();
           if (disposed) return;
-          if (!snapshot || snapshot.instanceId !== next.instanceId || next.revision >= snapshot.revision) {
+          if (
+            !snapshot ||
+            snapshot.instanceId !== next.instanceId ||
+            next.revision >= snapshot.revision
+          ) {
             snapshot = next;
             setState(next);
           }

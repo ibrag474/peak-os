@@ -1,5 +1,10 @@
 {
   "extends": "../../tsconfig.base.json",
-  "compilerOptions": { "module": "NodeNext", "lib": ["ES2023", "DOM"], "types": ["node"], "noEmit": true },
+  "compilerOptions": {
+    "module": "NodeNext",
+    "lib": ["ES2023", "DOM"],
+    "types": ["node"],
+    "noEmit": true
+  },
   "include": ["*.ts", "../../playwright.config.ts"]
 }

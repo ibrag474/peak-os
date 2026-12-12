@@ -1,60 +1,195 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Wi-Fi settings · Peak OS</title>
-<link rel="icon" href="../assets/peak.svg" type="image/svg+xml">
-<link rel="stylesheet" href="../assets/styles.css">
-<script src="../assets/navigation.js" defer></script>
-</head>
-<body>
-<a class="skip" href="#content">Skip to content</a>
-<div class="shell">
-<aside>
-<a class="brand" href="../index.html"><img src="../assets/peak.svg" alt="" width="34" height="34"><span>Peak OS <small>Documentation</small></span></a>
-<nav aria-label="Documentation"><ul><li><span>Project</span><ul><li><a href="../index.html">Overview</a></li><li><a href="../getting-started.html">Getting started</a></li><li><a href="../roadmap.html">Roadmap</a></li></ul></li><li><span>Development</span><ul><li><a href="../architecture.html">Architecture</a></li><li><a href="../development.html">Development</a></li><li><a href="../security.html">Security</a></li><li><a href="../design-system.html">Design system</a></li></ul></li><li><span>Reference</span><ul><li><a href="../modules/wifi.html" aria-current="page">Wi-Fi settings</a></li><li><a href="../api/wifi.html">Wi-Fi API</a></li></ul></li></ul></nav>
-</aside>
-<main id="content">
-<header><h1>Wi-Fi settings</h1></header>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Wi-Fi settings · Peak OS</title>
+    <link rel="icon" href="../assets/peak.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="../assets/styles.css" />
+    <script src="../assets/navigation.js" defer></script>
+  </head>
+  <body>
+    <a class="skip" href="#content">Skip to content</a>
+    <div class="shell">
+      <aside>
+        <a class="brand" href="../index.html"
+          ><img src="../assets/peak.svg" alt="" width="34" height="34" /><span
+            >Peak OS <small>Documentation</small></span
+          ></a
+        >
+        <nav aria-label="Documentation">
+          <ul>
+            <li>
+              <span>Project</span>
+              <ul>
+                <li><a href="../index.html">Overview</a></li>
+                <li><a href="../getting-started.html">Getting started</a></li>
+                <li><a href="../roadmap.html">Roadmap</a></li>
+              </ul>
+            </li>
+            <li>
+              <span>Development</span>
+              <ul>
+                <li><a href="../architecture.html">Architecture</a></li>
+                <li><a href="../development.html">Development</a></li>
+                <li><a href="../security.html">Security</a></li>
+                <li><a href="../design-system.html">Design system</a></li>
+              </ul>
+            </li>
+            <li>
+              <span>Reference</span>
+              <ul>
+                <li><a href="../modules/wifi.html" aria-current="page">Wi-Fi settings</a></li>
+                <li><a href="../api/wifi.html">Wi-Fi API</a></li>
+              </ul>
+            </li>
+          </ul>
+        </nav>
+      </aside>
+      <main id="content">
+        <header><h1>Wi-Fi settings</h1></header>
 
-<p class="intro">Wi-Fi settings controls a simulated adapter. Association and internet reachability appear separately.</p>
-<h2>Common workflows</h2>
-<ol>
-<li>Use the Wi-Fi switch to turn the simulated radio off and on. Re-enabling it starts a scan and attempts the first eligible auto-join profile.</li>
-<li>Use <strong>Refresh</strong> under Other networks for another asynchronous scan. Search filters current, known, and nearby networks by name.</li>
-<li>Select a nearby supported network. Enter a password for an unsaved personal network or confirm an open connection. Choose whether to connect automatically.</li>
-<li>Open <strong>Details</strong> for information and saved preferences. Disconnect to keep the profile, or confirm Forget network to remove it.</li>
-</ol>
-<h2>Fictional Wi-Fi credentials</h2>
-<table><thead><tr><th scope="col">Network</th><th scope="col">Security</th><th scope="col">Password or behavior</th></tr></thead><tbody>
-<tr><td>Cedar House</td><td>WPA2 Personal</td><td><code>cedar-demo-24</code>. Initially connected in <code>demo</code>.</td></tr>
-<tr><td>Studio 5G</td><td>WPA3 Personal</td><td><code>studio-demo-5g</code>. Initially saved.</td></tr>
-<tr><td>Common Ground</td><td>WPA2 Personal</td><td><code>common-demo-24</code></td></tr>
-<tr><td>Northstar 5G</td><td>WPA3 Personal</td><td><code>northstar-demo-5g</code></td></tr>
-<tr><td>Maple Guest, Library Wi-Fi, Garden Annex</td><td>Open</td><td>No password. Garden Annex appears periodically.</td></tr>
-<tr><td>Corner Café</td><td>Open</td><td>Simulated captive portal.</td></tr>
-<tr><td>Workshop Mesh</td><td>Open</td><td>Connected without internet access.</td></tr>
-<tr><td>Peak Campus</td><td>WPA2 Enterprise</td><td>Unavailable because enterprise authentication is outside this milestone.</td></tr>
-</tbody></table>
-<h2>Development scenarios</h2>
-<pre><code>PEAK_WIFI_SCENARIO=timeout PEAK_WIFI_DETERMINISTIC=1 npm run dev</code></pre>
-<p>Deterministic mode disables periodic background changes. Scans and connections still complete asynchronously.</p>
-<table><thead><tr><th scope="col">Scenario</th><th scope="col">Observable behavior</th></tr></thead><tbody>
-<tr><td><code>demo</code></td><td>Cedar House is connected and nearby networks are visible.</td></tr>
-<tr><td><code>disconnected</code></td><td>The radio starts on with no connection.</td></tr>
-<tr><td><code>disabled</code></td><td>The radio starts off.</td></tr>
-<tr><td><code>empty</code></td><td>Scans return no networks.</td></tr>
-<tr><td><code>no-adapter</code>, <code>blocked</code></td><td>The switch is unavailable and the interface explains the hardware state.</td></tr>
-<tr><td><code>failure</code>, <code>timeout</code></td><td>Joining Maple Guest produces the selected error. Try another network or retry.</td></tr>
-<tr><td><code>limited</code>, <code>captive</code></td><td>Starts connected with limited internet or a captive portal.</td></tr>
-</tbody></table>
-<h2>State transitions and limitations</h2>
-<p>Radio-off cancels work and clears nearby networks. An attempted switch keeps the existing connection until the new join succeeds. Cancelling leaves the previous connection intact. Profiles and their IDs remain stable until forgotten or the daemon restarts. Scan results are sorted by signal strength and the interface excludes saved and connected entries from Other networks.</p>
-<p>Incorrect password, connection failure, and timeout are retryable. If peakd is unreachable the interface keeps the last snapshot for context, disables mutations, and retries. The captive portal is a status indicator, with no external sign-in page in this simulation.</p>
-<p>Hidden networks, enterprise authentication, static IP, DNS, proxies, hotspots, VPNs, multiple adapters, and MAC randomization configuration are outside this module. The eventual provider will obtain live network and connectivity information through NetworkManager.</p>
-
-</main>
-</div>
-</body>
+        <p class="intro">
+          Wi-Fi settings controls a simulated adapter. Association and internet reachability appear
+          separately.
+        </p>
+        <h2>Common workflows</h2>
+        <ol>
+          <li>
+            Use the Wi-Fi switch to turn the simulated radio off and on. Re-enabling it starts a
+            scan and attempts the first eligible auto-join profile.
+          </li>
+          <li>
+            Use <strong>Refresh</strong> under Other networks for another asynchronous scan. Search
+            filters current, known, and nearby networks by name.
+          </li>
+          <li>
+            Select a nearby supported network. Enter a password for an unsaved personal network or
+            confirm an open connection. Choose whether to connect automatically.
+          </li>
+          <li>
+            Open <strong>Details</strong> for information and saved preferences. Disconnect to keep
+            the profile, or confirm Forget network to remove it.
+          </li>
+        </ol>
+        <h2>Fictional Wi-Fi credentials</h2>
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Network</th>
+              <th scope="col">Security</th>
+              <th scope="col">Password or behavior</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Cedar House</td>
+              <td>WPA2 Personal</td>
+              <td><code>cedar-demo-24</code>. Initially connected in <code>demo</code>.</td>
+            </tr>
+            <tr>
+              <td>Studio 5G</td>
+              <td>WPA3 Personal</td>
+              <td><code>studio-demo-5g</code>. Initially saved.</td>
+            </tr>
+            <tr>
+              <td>Common Ground</td>
+              <td>WPA2 Personal</td>
+              <td><code>common-demo-24</code></td>
+            </tr>
+            <tr>
+              <td>Northstar 5G</td>
+              <td>WPA3 Personal</td>
+              <td><code>northstar-demo-5g</code></td>
+            </tr>
+            <tr>
+              <td>Maple Guest, Library Wi-Fi, Garden Annex</td>
+              <td>Open</td>
+              <td>No password. Garden Annex appears periodically.</td>
+            </tr>
+            <tr>
+              <td>Corner Café</td>
+              <td>Open</td>
+              <td>Simulated captive portal.</td>
+            </tr>
+            <tr>
+              <td>Workshop Mesh</td>
+              <td>Open</td>
+              <td>Connected without internet access.</td>
+            </tr>
+            <tr>
+              <td>Peak Campus</td>
+              <td>WPA2 Enterprise</td>
+              <td>Unavailable because enterprise authentication is outside this milestone.</td>
+            </tr>
+          </tbody>
+        </table>
+        <h2>Development scenarios</h2>
+        <pre><code>PEAK_WIFI_SCENARIO=timeout PEAK_WIFI_DETERMINISTIC=1 npm run dev</code></pre>
+        <p>
+          Deterministic mode disables periodic background changes. Scans and connections still
+          complete asynchronously.
+        </p>
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Scenario</th>
+              <th scope="col">Observable behavior</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>demo</code></td>
+              <td>Cedar House is connected and nearby networks are visible.</td>
+            </tr>
+            <tr>
+              <td><code>disconnected</code></td>
+              <td>The radio starts on with no connection.</td>
+            </tr>
+            <tr>
+              <td><code>disabled</code></td>
+              <td>The radio starts off.</td>
+            </tr>
+            <tr>
+              <td><code>empty</code></td>
+              <td>Scans return no networks.</td>
+            </tr>
+            <tr>
+              <td><code>no-adapter</code>, <code>blocked</code></td>
+              <td>The switch is unavailable and the interface explains the hardware state.</td>
+            </tr>
+            <tr>
+              <td><code>failure</code>, <code>timeout</code></td>
+              <td>
+                Joining Maple Guest produces the selected error. Try another network or retry.
+              </td>
+            </tr>
+            <tr>
+              <td><code>limited</code>, <code>captive</code></td>
+              <td>Starts connected with limited internet or a captive portal.</td>
+            </tr>
+          </tbody>
+        </table>
+        <h2>State transitions and limitations</h2>
+        <p>
+          Radio-off cancels work and clears nearby networks. An attempted switch keeps the existing
+          connection until the new join succeeds. Cancelling leaves the previous connection intact.
+          Profiles and their IDs remain stable until forgotten or the daemon restarts. Scan results
+          are sorted by signal strength and the interface excludes saved and connected entries from
+          Other networks.
+        </p>
+        <p>
+          Incorrect password, connection failure, and timeout are retryable. If peakd is unreachable
+          the interface keeps the last snapshot for context, disables mutations, and retries. The
+          captive portal is a status indicator, with no external sign-in page in this simulation.
+        </p>
+        <p>
+          Hidden networks, enterprise authentication, static IP, DNS, proxies, hotspots, VPNs,
+          multiple adapters, and MAC randomization configuration are outside this module. The
+          eventual provider will obtain live network and connectivity information through
+          NetworkManager.
+        </p>
+      </main>
+    </div>
+  </body>
 </html>

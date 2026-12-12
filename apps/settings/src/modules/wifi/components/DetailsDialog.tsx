@@ -3,50 +3,141 @@ import { Button, Dialog, Switch } from '@peak-os/ui';
 import { securityNames, type Connection, type Network, type Profile } from '@peak-os/contracts';
 import styles from '../WifiPage.module.css';
 
-const connectivityNames = { internet: 'Internet available', limited: 'No internet access', captive: 'Sign-in required' };
+const connectivityNames = {
+  internet: 'Internet available',
+  limited: 'No internet access',
+  captive: 'Sign-in required',
+};
 
-export function DetailsDialog({ network, profile, connection, displayNetwork, canConnect, canManage, busy, error, onClose, onJoin, onDisconnect, onForget, onAutomatic }: {
-  network?: Network; profile?: Profile; connection?: Connection; displayNetwork: Pick<Network, 'ssid' | 'security'>;
-  canConnect: boolean; canManage: boolean; busy: boolean; error?: string;
-  onClose: () => void; onJoin: () => void; onDisconnect: () => void;
-  onForget: () => void; onAutomatic: (automatic: boolean) => void;
+export function DetailsDialog({
+  network,
+  profile,
+  connection,
+  displayNetwork,
+  canConnect,
+  canManage,
+  busy,
+  error,
+  onClose,
+  onJoin,
+  onDisconnect,
+  onForget,
+  onAutomatic,
+}: {
+  network?: Network;
+  profile?: Profile;
+  connection?: Connection;
+  displayNetwork: Pick<Network, 'ssid' | 'security'>;
+  canConnect: boolean;
+  canManage: boolean;
+  busy: boolean;
+  error?: string;
+  onClose: () => void;
+  onJoin: () => void;
+  onDisconnect: () => void;
+  onForget: () => void;
+  onAutomatic: (automatic: boolean) => void;
 }) {
   const [confirm, setConfirm] = useState(false);
   const security = securityNames[displayNetwork.security];
   const signal = connection?.network.signal ?? network?.signal;
   if (confirm) {
     return (
-      <Dialog title={`Forget ${displayNetwork.ssid}?`} description="Peak OS will remove the saved profile and disconnect if this network is active."
-        onClose={() => setConfirm(false)} dismissible={!busy}>
-        {error && <p className={styles.errorText} role="alert">{error}</p>}
+      <Dialog
+        title={`Forget ${displayNetwork.ssid}?`}
+        description="Peak OS will remove the saved profile and disconnect if this network is active."
+        onClose={() => setConfirm(false)}
+        dismissible={!busy}
+      >
+        {error && (
+          <p className={styles.errorText} role="alert">
+            {error}
+          </p>
+        )}
         <div className={styles.dialogActions}>
-          <Button onClick={() => setConfirm(false)} disabled={busy}>Cancel</Button>
-          <Button variant="danger" onClick={onForget} disabled={busy || !canManage || !profile}>Forget network</Button>
+          <Button onClick={() => setConfirm(false)} disabled={busy}>
+            Cancel
+          </Button>
+          <Button variant="danger" onClick={onForget} disabled={busy || !canManage || !profile}>
+            Forget network
+          </Button>
         </div>
       </Dialog>
     );
   }
   return (
-    <Dialog title={displayNetwork.ssid} description="Network details" onClose={onClose} dismissible={!busy}>
+    <Dialog
+      title={displayNetwork.ssid}
+      description="Network details"
+      onClose={onClose}
+      dismissible={!busy}
+    >
       <dl className={styles.details}>
-        <div><dt>Status</dt><dd>{connection ? 'Connected' : network ? 'Disconnected' : 'Out of range'}</dd></div>
-        {connection && <div><dt>Internet</dt><dd>{connectivityNames[connection.connectivity]}</dd></div>}
-        <div><dt>Signal strength</dt><dd>{signal === undefined ? 'Unavailable' : `${signal}%`}</dd></div>
-        <div><dt>Security</dt><dd>{security}</dd></div>
-        <div><dt>IP address</dt><dd>{connection?.ipAddress ?? 'Unavailable'}</dd></div>
-        <div><dt>MAC address</dt><dd>{connection?.macAddress ?? 'Unavailable'}</dd></div>
+        <div>
+          <dt>Status</dt>
+          <dd>{connection ? 'Connected' : network ? 'Disconnected' : 'Out of range'}</dd>
+        </div>
+        {connection && (
+          <div>
+            <dt>Internet</dt>
+            <dd>{connectivityNames[connection.connectivity]}</dd>
+          </div>
+        )}
+        <div>
+          <dt>Signal strength</dt>
+          <dd>{signal === undefined ? 'Unavailable' : `${signal}%`}</dd>
+        </div>
+        <div>
+          <dt>Security</dt>
+          <dd>{security}</dd>
+        </div>
+        <div>
+          <dt>IP address</dt>
+          <dd>{connection?.ipAddress ?? 'Unavailable'}</dd>
+        </div>
+        <div>
+          <dt>MAC address</dt>
+          <dd>{connection?.macAddress ?? 'Unavailable'}</dd>
+        </div>
       </dl>
-      {profile && <div className={styles.autoRow}>
-        <span>Connect automatically</span>
-        <Switch label="Connect automatically" checked={profile.autoConnect} onCheckedChange={onAutomatic} disabled={busy || !canManage} />
-      </div>}
-      {displayNetwork.security === 'enterprise' && <p className={styles.meta}>Enterprise sign-in is unavailable.</p>}
-      {error && <p className={styles.errorText} role="alert">{error}</p>}
+      {profile && (
+        <div className={styles.autoRow}>
+          <span>Connect automatically</span>
+          <Switch
+            label="Connect automatically"
+            checked={profile.autoConnect}
+            onCheckedChange={onAutomatic}
+            disabled={busy || !canManage}
+          />
+        </div>
+      )}
+      {displayNetwork.security === 'enterprise' && (
+        <p className={styles.meta}>Enterprise sign-in is unavailable.</p>
+      )}
+      {error && (
+        <p className={styles.errorText} role="alert">
+          {error}
+        </p>
+      )}
       <div className={styles.dialogActions}>
-        {profile && <Button variant="danger" disabled={busy || !canManage} onClick={() => setConfirm(true)}>Forget network…</Button>}
-        {connection
-          ? <Button onClick={onDisconnect} disabled={busy || !canConnect}>Disconnect</Button>
-          : <Button variant="primary" onClick={onJoin} disabled={busy || !canConnect || !network || displayNetwork.security === 'enterprise'}>Connect</Button>}
+        {profile && (
+          <Button variant="danger" disabled={busy || !canManage} onClick={() => setConfirm(true)}>
+            Forget network…
+          </Button>
+        )}
+        {connection ? (
+          <Button onClick={onDisconnect} disabled={busy || !canConnect}>
+            Disconnect
+          </Button>
+        ) : (
+          <Button
+            variant="primary"
+            onClick={onJoin}
+            disabled={busy || !canConnect || !network || displayNetwork.security === 'enterprise'}
+          >
+            Connect
+          </Button>
+        )}
       </div>
     </Dialog>
   );

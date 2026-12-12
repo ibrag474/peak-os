@@ -1,4 +1,9 @@
-import type { ConnectRequest, OperationResponse, ProfileRequest, WifiState } from '@peak-os/contracts';
+import type {
+  ConnectRequest,
+  OperationResponse,
+  ProfileRequest,
+  WifiState,
+} from '@peak-os/contracts';
 
 export interface WifiProvider {
   getState(): WifiState;

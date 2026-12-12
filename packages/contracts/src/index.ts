@@ -6,10 +6,22 @@ export const APP_HEADER = 'x-peak-app';
 export const SETTINGS_APP = 'settings';
 
 export const errorCode = z.enum([
-  'INVALID_REQUEST', 'UNAUTHORIZED', 'FORBIDDEN', 'NOT_FOUND', 'NETWORK_NOT_FOUND',
-  'PROFILE_NOT_FOUND', 'OPERATION_NOT_FOUND', 'CONFLICT', 'RADIO_DISABLED',
-  'ADAPTER_UNAVAILABLE', 'HARDWARE_BLOCKED', 'UNSUPPORTED_SECURITY',
-  'INCORRECT_PASSWORD', 'CONNECTION_FAILED', 'CONNECTION_TIMEOUT', 'INTERNAL_ERROR',
+  'INVALID_REQUEST',
+  'UNAUTHORIZED',
+  'FORBIDDEN',
+  'NOT_FOUND',
+  'NETWORK_NOT_FOUND',
+  'PROFILE_NOT_FOUND',
+  'OPERATION_NOT_FOUND',
+  'CONFLICT',
+  'RADIO_DISABLED',
+  'ADAPTER_UNAVAILABLE',
+  'HARDWARE_BLOCKED',
+  'UNSUPPORTED_SECURITY',
+  'INCORRECT_PASSWORD',
+  'CONNECTION_FAILED',
+  'CONNECTION_TIMEOUT',
+  'INTERNAL_ERROR',
 ]);
 export type ErrorCode = z.infer<typeof errorCode>;
 export const apiError = z.strictObject({
@@ -28,14 +40,22 @@ export const networkSchema = z.strictObject({ id: networkId, ssid, security, sig
 export type Network = z.infer<typeof networkSchema>;
 
 export const profileSchema = z.strictObject({
-  uuid: profileId, networkId, ssid, security, autoConnect: z.boolean(),
+  uuid: profileId,
+  networkId,
+  ssid,
+  security,
+  autoConnect: z.boolean(),
 });
 export type Profile = z.infer<typeof profileSchema>;
 
 export const connectivity = z.enum(['internet', 'limited', 'captive']);
 export type Connectivity = z.infer<typeof connectivity>;
 export const connectionSchema = z.strictObject({
-  network: networkSchema, profileId, connectivity, ipAddress: z.string(), macAddress: z.string(),
+  network: networkSchema,
+  profileId,
+  connectivity,
+  ipAddress: z.string(),
+  macAddress: z.string(),
 });
 export type Connection = z.infer<typeof connectionSchema>;
 
@@ -64,7 +84,10 @@ export const wifiState = z.strictObject({
   connection: connectionSchema.nullable(),
   networks: z.array(networkSchema),
   profiles: z.array(profileSchema),
-  scan: z.strictObject({ status: z.enum(['idle', 'scanning']), lastCompletedAt: z.iso.datetime().nullable() }),
+  scan: z.strictObject({
+    status: z.enum(['idle', 'scanning']),
+    lastCompletedAt: z.iso.datetime().nullable(),
+  }),
   operations: z.array(activeOperation),
   recentOperations: z.array(completedOperation),
 });
@@ -75,7 +98,9 @@ export type WifiEvent = z.infer<typeof wifiEvent>;
 
 export const radioRequest = z.strictObject({ enabled: z.boolean() });
 export const connectRequest = z.strictObject({
-  networkId, password: z.string().min(1).max(128).optional(), autoConnect: z.boolean().optional(),
+  networkId,
+  password: z.string().min(1).max(128).optional(),
+  autoConnect: z.boolean().optional(),
 });
 export type ConnectRequest = z.infer<typeof connectRequest>;
 export const profileRequest = z.strictObject({ autoConnect: z.boolean() });
@@ -89,7 +114,9 @@ export const emptyRequest = z.strictObject({});
 export const sessionResponse = z.strictObject({ application: z.literal(SETTINGS_APP) });
 
 export const securityNames: Record<Security, string> = {
-  open: 'Open network', 'wpa2-personal': 'WPA2 Personal', 'wpa3-personal': 'WPA3 Personal',
+  open: 'Open network',
+  'wpa2-personal': 'WPA2 Personal',
+  'wpa3-personal': 'WPA3 Personal',
   enterprise: 'WPA2 Enterprise',
 };
 

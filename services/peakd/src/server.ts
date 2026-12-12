@@ -11,7 +11,9 @@ try {
     assets: config.development ? 'docs' : 'all',
   });
   for (const signal of ['SIGINT', 'SIGTERM'] as const) {
-    process.once(signal, () => { void app.close(); });
+    process.once(signal, () => {
+      void app.close();
+    });
   }
   await app.listen({ host: HOST, port: PORT });
   app.log.info('Peak OS is running with simulated Wi-Fi hardware.');

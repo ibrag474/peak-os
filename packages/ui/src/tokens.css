@@ -22,7 +22,7 @@
   --danger: #a52e38;
   --danger-soft: #fcebed;
   --overlay: #10182d73;
-  --font: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --mono: ui-monospace, SFMono-Regular, Consolas, monospace;
   --space-1: 4px;
   --space-2: 8px;
@@ -70,7 +70,9 @@
   outline-offset: 3px;
 }
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
+  *,
+  *::before,
+  *::after {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;

@@ -14,14 +14,19 @@ export function loadConfig(env: NodeJS.ProcessEnv) {
     throw new Error('Mock scenario overrides are available in development only.');
   }
   const scenario = env.PEAK_WIFI_SCENARIO ?? 'demo';
-  if (!scenarioNames.some((name) => name === scenario)) throw new Error('Unknown mock Wi-Fi scenario.');
+  if (!scenarioNames.some((name) => name === scenario))
+    throw new Error('Unknown mock Wi-Fi scenario.');
 
   return {
     development,
     origins: [
-      `http://${HOST}:${PORT}`, `http://localhost:${PORT}`,
+      `http://${HOST}:${PORT}`,
+      `http://localhost:${PORT}`,
       ...(development ? [`http://${HOST}:${DEV_PORT}`, `http://localhost:${DEV_PORT}`] : []),
     ],
-    mock: { scenario: scenario as Scenario, backgroundMs: env.PEAK_WIFI_DETERMINISTIC === '1' ? 0 : 14000 },
+    mock: {
+      scenario: scenario as Scenario,
+      backgroundMs: env.PEAK_WIFI_DETERMINISTIC === '1' ? 0 : 14000,
+    },
   };
 }

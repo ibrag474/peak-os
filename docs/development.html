@@ -1,45 +1,159 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Development · Peak OS</title>
-<link rel="icon" href="assets/peak.svg" type="image/svg+xml">
-<link rel="stylesheet" href="assets/styles.css">
-<script src="assets/navigation.js" defer></script>
-</head>
-<body>
-<a class="skip" href="#content">Skip to content</a>
-<div class="shell">
-<aside>
-<a class="brand" href="index.html"><img src="assets/peak.svg" alt="" width="34" height="34"><span>Peak OS <small>Documentation</small></span></a>
-<nav aria-label="Documentation"><ul><li><span>Project</span><ul><li><a href="index.html">Overview</a></li><li><a href="getting-started.html">Getting started</a></li><li><a href="roadmap.html">Roadmap</a></li></ul></li><li><span>Development</span><ul><li><a href="architecture.html">Architecture</a></li><li><a href="development.html" aria-current="page">Development</a></li><li><a href="security.html">Security</a></li><li><a href="design-system.html">Design system</a></li></ul></li><li><span>Reference</span><ul><li><a href="modules/wifi.html">Wi-Fi settings</a></li><li><a href="api/wifi.html">Wi-Fi API</a></li></ul></li></ul></nav>
-</aside>
-<main id="content">
-<header><h1>Development</h1></header>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Development · Peak OS</title>
+    <link rel="icon" href="assets/peak.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="assets/styles.css" />
+    <script src="assets/navigation.js" defer></script>
+  </head>
+  <body>
+    <a class="skip" href="#content">Skip to content</a>
+    <div class="shell">
+      <aside>
+        <a class="brand" href="index.html"
+          ><img src="assets/peak.svg" alt="" width="34" height="34" /><span
+            >Peak OS <small>Documentation</small></span
+          ></a
+        >
+        <nav aria-label="Documentation">
+          <ul>
+            <li>
+              <span>Project</span>
+              <ul>
+                <li><a href="index.html">Overview</a></li>
+                <li><a href="getting-started.html">Getting started</a></li>
+                <li><a href="roadmap.html">Roadmap</a></li>
+              </ul>
+            </li>
+            <li>
+              <span>Development</span>
+              <ul>
+                <li><a href="architecture.html">Architecture</a></li>
+                <li><a href="development.html" aria-current="page">Development</a></li>
+                <li><a href="security.html">Security</a></li>
+                <li><a href="design-system.html">Design system</a></li>
+              </ul>
+            </li>
+            <li>
+              <span>Reference</span>
+              <ul>
+                <li><a href="modules/wifi.html">Wi-Fi settings</a></li>
+                <li><a href="api/wifi.html">Wi-Fi API</a></li>
+              </ul>
+            </li>
+          </ul>
+        </nav>
+      </aside>
+      <main id="content">
+        <header><h1>Development</h1></header>
 
-<p class="intro">Develop against the simulator on Linux Mint. Keep browser code, HTTP transport, and system integration in their respective workspaces.</p>
-<h2>Commands</h2>
-<table><thead><tr><th scope="col">Command</th><th scope="col">Purpose</th></tr></thead><tbody>
-<tr><td><code>npm install</code></td><td>Install workspace dependencies.</td></tr><tr><td><code>npm run dev</code></td><td>Start Vite with React hot updates and watch peakd source changes.</td></tr>
-<tr><td><code>npm run build</code></td><td>Compile contracts and peakd and bundle the app and UI using Vite.</td></tr><tr><td><code>npm run start</code></td><td>Serve compiled Settings, the API, and documentation on port 3800.</td></tr>
-<tr><td><code>npm run typecheck</code></td><td>Check all workspace and browser-test TypeScript.</td></tr><tr><td><code>npm run lint</code></td><td>Run ESLint.</td></tr>
-<tr><td><code>npm run test</code></td><td>Run Vitest unit, HTTP integration, and React component tests.</td></tr><tr><td><code>npm run test:e2e</code></td><td>Build and launch the app for Firefox tests.</td></tr>
-<tr><td><code>npm run format</code></td><td>Format repository source and documentation with Prettier.</td></tr><tr><td><code>npm run dev:system</code></td><td>Reserved for explicit real-provider development. Exits with an implementation status message.</td></tr>
-</tbody></table>
-<h2>Testing</h2>
-<pre><code>npx playwright install firefox
+        <p class="intro">
+          Develop against the simulator on Linux Mint. Keep browser code, HTTP transport, and system
+          integration in their respective workspaces.
+        </p>
+        <h2>Commands</h2>
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Command</th>
+              <th scope="col">Purpose</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>npm install</code></td>
+              <td>Install workspace dependencies.</td>
+            </tr>
+            <tr>
+              <td><code>npm run dev</code></td>
+              <td>Start Vite with React hot updates and watch peakd source changes.</td>
+            </tr>
+            <tr>
+              <td><code>npm run build</code></td>
+              <td>Compile contracts and peakd and bundle the app and UI using Vite.</td>
+            </tr>
+            <tr>
+              <td><code>npm run start</code></td>
+              <td>Serve compiled Settings, the API, and documentation on port 3800.</td>
+            </tr>
+            <tr>
+              <td><code>npm run typecheck</code></td>
+              <td>Check all workspace and browser-test TypeScript.</td>
+            </tr>
+            <tr>
+              <td><code>npm run lint</code></td>
+              <td>Run ESLint.</td>
+            </tr>
+            <tr>
+              <td><code>npm run test</code></td>
+              <td>Run Vitest unit, HTTP integration, and React component tests.</td>
+            </tr>
+            <tr>
+              <td><code>npm run test:e2e</code></td>
+              <td>Build and launch the app for Firefox tests.</td>
+            </tr>
+            <tr>
+              <td><code>npm run format</code></td>
+              <td>Format repository source and documentation with Prettier.</td>
+            </tr>
+            <tr>
+              <td><code>npm run dev:system</code></td>
+              <td>
+                Reserved for explicit real-provider development. Exits with an implementation status
+                message.
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <h2>Testing</h2>
+        <pre><code>npx playwright install firefox
 npm run typecheck
 npm run lint
 npm run test
 npm run test:e2e</code></pre>
-<p>Integration tests use in-process Fastify injection for ordinary HTTP requests and a loopback socket for streaming. Browser tests start the compiled app, so keep port 3800 free. Tests use fictional networks.</p>
-<h2>Working conventions</h2>
-<ul><li>Use strict TypeScript and Zod at API boundaries. Keep view state in React and daemon state in the provider.</li><li>Use PascalCase for React component files, kebab-case for folders, and names like <code>wifi.routes.ts</code> for daemon modules.</li><li>Use CSS Modules for component styles and design tokens for shared color and spacing. Keep network names as text nodes.</li><li>Review the diff, run relevant checks, and update the static HTML pages with the implementation.</li></ul>
-<h2>Extend the system</h2>
-<ol><li>For a new application, add an npm workspace under <code>apps</code>, define its application identity, and register explicit permissions and static assets.</li><li>For a Settings category, add a feature module, a navigation entry, and feature-focused tests and documentation.</li><li>For a hardware provider, implement the typed interface, add explicit configuration, and test the provider lifecycle and sanitized failures. Keep provider startup failures visible.</li></ol>
-
-</main>
-</div>
-</body>
+        <p>
+          Integration tests use in-process Fastify injection for ordinary HTTP requests and a
+          loopback socket for streaming. Browser tests start the compiled app, so keep port 3800
+          free. Tests use fictional networks.
+        </p>
+        <h2>Working conventions</h2>
+        <ul>
+          <li>
+            Use strict TypeScript and Zod at API boundaries. Keep view state in React and daemon
+            state in the provider.
+          </li>
+          <li>
+            Use PascalCase for React component files, kebab-case for folders, and names like
+            <code>wifi.routes.ts</code> for daemon modules.
+          </li>
+          <li>
+            Use CSS Modules for component styles and design tokens for shared color and spacing.
+            Keep network names as text nodes.
+          </li>
+          <li>
+            Review the diff, run relevant checks, and update the static HTML pages with the
+            implementation.
+          </li>
+        </ul>
+        <h2>Extend the system</h2>
+        <ol>
+          <li>
+            For a new application, add an npm workspace under <code>apps</code>, define its
+            application identity, and register explicit permissions and static assets.
+          </li>
+          <li>
+            For a Settings category, add a feature module, a navigation entry, and feature-focused
+            tests and documentation.
+          </li>
+          <li>
+            For a hardware provider, implement the typed interface, add explicit configuration, and
+            test the provider lifecycle and sanitized failures. Keep provider startup failures
+            visible.
+          </li>
+        </ol>
+      </main>
+    </div>
+  </body>
 </html>

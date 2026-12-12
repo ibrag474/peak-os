@@ -1,37 +1,113 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Roadmap · Peak OS</title>
-<link rel="icon" href="assets/peak.svg" type="image/svg+xml">
-<link rel="stylesheet" href="assets/styles.css">
-<script src="assets/navigation.js" defer></script>
-</head>
-<body>
-<a class="skip" href="#content">Skip to content</a>
-<div class="shell">
-<aside>
-<a class="brand" href="index.html"><img src="assets/peak.svg" alt="" width="34" height="34"><span>Peak OS <small>Documentation</small></span></a>
-<nav aria-label="Documentation"><ul><li><span>Project</span><ul><li><a href="index.html">Overview</a></li><li><a href="getting-started.html">Getting started</a></li><li><a href="roadmap.html" aria-current="page">Roadmap</a></li></ul></li><li><span>Development</span><ul><li><a href="architecture.html">Architecture</a></li><li><a href="development.html">Development</a></li><li><a href="security.html">Security</a></li><li><a href="design-system.html">Design system</a></li></ul></li><li><span>Reference</span><ul><li><a href="modules/wifi.html">Wi-Fi settings</a></li><li><a href="api/wifi.html">Wi-Fi API</a></li></ul></li></ul></nav>
-</aside>
-<main id="content">
-<header><h1>Roadmap</h1></header>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Roadmap · Peak OS</title>
+    <link rel="icon" href="assets/peak.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="assets/styles.css" />
+    <script src="assets/navigation.js" defer></script>
+  </head>
+  <body>
+    <a class="skip" href="#content">Skip to content</a>
+    <div class="shell">
+      <aside>
+        <a class="brand" href="index.html"
+          ><img src="assets/peak.svg" alt="" width="34" height="34" /><span
+            >Peak OS <small>Documentation</small></span
+          ></a
+        >
+        <nav aria-label="Documentation">
+          <ul>
+            <li>
+              <span>Project</span>
+              <ul>
+                <li><a href="index.html">Overview</a></li>
+                <li><a href="getting-started.html">Getting started</a></li>
+                <li><a href="roadmap.html" aria-current="page">Roadmap</a></li>
+              </ul>
+            </li>
+            <li>
+              <span>Development</span>
+              <ul>
+                <li><a href="architecture.html">Architecture</a></li>
+                <li><a href="development.html">Development</a></li>
+                <li><a href="security.html">Security</a></li>
+                <li><a href="design-system.html">Design system</a></li>
+              </ul>
+            </li>
+            <li>
+              <span>Reference</span>
+              <ul>
+                <li><a href="modules/wifi.html">Wi-Fi settings</a></li>
+                <li><a href="api/wifi.html">Wi-Fi API</a></li>
+              </ul>
+            </li>
+          </ul>
+        </nav>
+      </aside>
+      <main id="content">
+        <header><h1>Roadmap</h1></header>
 
-<p class="intro">Peak OS begins with a standalone application and a simulated operating-system boundary.</p>
-<table><thead><tr><th scope="col">Milestone</th><th scope="col">Scope</th><th scope="col">Implementation</th></tr></thead><tbody>
-<tr><td>0.1</td><td>Project setup and Settings layout</td><td>Implemented</td></tr>
-<tr><td>0.2</td><td>Functional simulated Wi-Fi settings</td><td>Implemented with simulated hardware</td></tr>
-<tr><td>0.3</td><td>Real NetworkManager scanning</td><td>Planned. Read-only D-Bus provider on Linux Mint.</td></tr>
-<tr><td>0.4</td><td>Real Wi-Fi connection and authentication</td><td>Planned. Requires authenticated local sessions and scoped authorization.</td></tr>
-<tr><td>0.5</td><td>Saved network management</td><td>Simulated in 0.2. NetworkManager profile management planned.</td></tr>
-<tr><td>0.6</td><td>Error handling and captive portals</td><td>Simulated statuses in 0.2. Real detection and recovery planned.</td></tr>
-<tr><td>0.7</td><td>Security verification</td><td>Local API checks in 0.2. Full integration review planned.</td></tr>
-<tr><td>1.0</td><td>Debian packaging and integration</td><td>Planned. Browser-first startup, systemd, and packaging.</td></tr>
-</tbody></table>
-<p>See <a href="modules/wifi.html">Wi-Fi settings</a> for ways to exercise the current implementation.</p>
-
-</main>
-</div>
-</body>
+        <p class="intro">
+          Peak OS begins with a standalone application and a simulated operating-system boundary.
+        </p>
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Milestone</th>
+              <th scope="col">Scope</th>
+              <th scope="col">Implementation</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>0.1</td>
+              <td>Project setup and Settings layout</td>
+              <td>Implemented</td>
+            </tr>
+            <tr>
+              <td>0.2</td>
+              <td>Functional simulated Wi-Fi settings</td>
+              <td>Implemented with simulated hardware</td>
+            </tr>
+            <tr>
+              <td>0.3</td>
+              <td>Real NetworkManager scanning</td>
+              <td>Planned. Read-only D-Bus provider on Linux Mint.</td>
+            </tr>
+            <tr>
+              <td>0.4</td>
+              <td>Real Wi-Fi connection and authentication</td>
+              <td>Planned. Requires authenticated local sessions and scoped authorization.</td>
+            </tr>
+            <tr>
+              <td>0.5</td>
+              <td>Saved network management</td>
+              <td>Simulated in 0.2. NetworkManager profile management planned.</td>
+            </tr>
+            <tr>
+              <td>0.6</td>
+              <td>Error handling and captive portals</td>
+              <td>Simulated statuses in 0.2. Real detection and recovery planned.</td>
+            </tr>
+            <tr>
+              <td>0.7</td>
+              <td>Security verification</td>
+              <td>Local API checks in 0.2. Full integration review planned.</td>
+            </tr>
+            <tr>
+              <td>1.0</td>
+              <td>Debian packaging and integration</td>
+              <td>Planned. Browser-first startup, systemd, and packaging.</td>
+            </tr>
+          </tbody>
+        </table>
+        <p>
+          See <a href="modules/wifi.html">Wi-Fi settings</a> for ways to exercise the current
+          implementation.
+        </p>
+      </main>
+    </div>
+  </body>
 </html>

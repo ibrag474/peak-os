@@ -1,5 +1,11 @@
 import {
-  WIFI_API, connectRequest, emptyRequest, operationParams, profileParams, profileRequest, radioRequest,
+  WIFI_API,
+  connectRequest,
+  emptyRequest,
+  operationParams,
+  profileParams,
+  profileRequest,
+  radioRequest,
 } from '@peak-os/contracts';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { installLocalSession } from '../../auth/local-session.ts';
@@ -8,7 +14,9 @@ import { input } from '../../validation.ts';
 import type { WifiService } from './wifi.service.ts';
 
 export function registerWifiRoutes(
-  app: FastifyInstance, wifi: WifiService, requirePermission: ReturnType<typeof installLocalSession>,
+  app: FastifyInstance,
+  wifi: WifiService,
+  requirePermission: ReturnType<typeof installLocalSession>,
 ) {
   const events = createEventStreams();
   const read = requirePermission('wifi:read');
@@ -58,7 +66,10 @@ export function registerWifiRoutes(
   app.patch(WIFI_API + '/profiles/:uuid', async (request) => {
     await write(request);
     input(emptyRequest, request.query);
-    return wifi.updateProfile(input(profileParams, request.params).uuid, input(profileRequest, request.body));
+    return wifi.updateProfile(
+      input(profileParams, request.params).uuid,
+      input(profileRequest, request.body),
+    );
   });
   app.delete(WIFI_API + '/profiles/:uuid', async (request) => {
     await write(request);

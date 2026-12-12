@@ -21,7 +21,8 @@ export function installLocalSession(app: FastifyInstance, origins: readonly stri
 
   app.addHook('onRequest', async (request, reply) => {
     reply.headers({
-      'Content-Security-Policy': "default-src 'self'; base-uri 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'",
+      'Content-Security-Policy':
+        "default-src 'self'; base-uri 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'",
       'X-Frame-Options': 'DENY',
       'X-Content-Type-Options': 'nosniff',
       'Referrer-Policy': 'no-referrer',
@@ -46,8 +47,11 @@ export function installLocalSession(app: FastifyInstance, origins: readonly stri
   }
 
   function authorizeWrite(request: FastifyRequest): void {
-    if (request.headers.origin !== 'http://' + request.headers.host ||
-        request.headers[APP_HEADER] !== SETTINGS_APP) throw new ApiError('FORBIDDEN', 403);
+    if (
+      request.headers.origin !== 'http://' + request.headers.host ||
+      request.headers[APP_HEADER] !== SETTINGS_APP
+    )
+      throw new ApiError('FORBIDDEN', 403);
   }
 
   app.post(API + '/session', (request, reply) => {
@@ -57,13 +61,17 @@ export function installLocalSession(app: FastifyInstance, origins: readonly stri
     const current = tokenFrom(request);
     const now = Date.now();
     for (const [id, session] of sessions) if (session.expires <= now) sessions.delete(id);
-    const token = current && sessions.has(current) ? current : randomBytes(32).toString('base64url');
+    const token =
+      current && sessions.has(current) ? current : randomBytes(32).toString('base64url');
     if (!sessions.has(token) && sessions.size >= 256) {
       const oldest = sessions.keys().next().value;
       if (oldest) sessions.delete(oldest);
     }
     sessions.set(token, { permissions: settingsPermissions, expires: now + lifespan });
-    reply.header('Set-Cookie', `${cookieName}=${token}; Path=${API}; HttpOnly; SameSite=Strict; Max-Age=${lifespan / 1000}`);
+    reply.header(
+      'Set-Cookie',
+      `${cookieName}=${token}; Path=${API}; HttpOnly; SameSite=Strict; Max-Age=${lifespan / 1000}`,
+    );
     return { application: SETTINGS_APP };
   });
 

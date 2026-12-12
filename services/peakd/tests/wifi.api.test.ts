@@ -1,7 +1,14 @@
 import { request as httpRequest } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { API, APP_HEADER, SETTINGS_APP, WIFI_API, operationResponse, wifiState } from '@peak-os/contracts';
+import {
+  API,
+  APP_HEADER,
+  SETTINGS_APP,
+  WIFI_API,
+  operationResponse,
+  wifiState,
+} from '@peak-os/contracts';
 import type { FastifyInstance, InjectOptions } from 'fastify';
 import { createApp } from '../src/app.ts';
 import { MockWifiProvider } from '../src/modules/wifi/providers/mock.provider.ts';
@@ -15,7 +22,7 @@ let cookie: string;
 
 beforeEach(async () => {
   app = createApp({
-    provider: new MockWifiProvider({ scanMs: 25, connectMs: 35, backgroundMs: 0 }),
+    provider: new MockWifiProvider({ scanMs: 150, connectMs: 250, backgroundMs: 0 }),
     origins: [origin],
   });
   const session = await app.inject({ method: 'POST', url: API + '/session', headers });
@@ -24,30 +31,56 @@ beforeEach(async () => {
   cookie = String(session.headers['set-cookie']).split(';')[0]!;
 });
 
-afterEach(async () => { await app.close(); });
+afterEach(async () => {
+  await app.close();
+});
 
-const call = (options: InjectOptions) => app.inject({ ...options, headers: { ...headers, cookie, ...options.headers } });
+const call = (options: InjectOptions) =>
+  app.inject({ ...options, headers: { ...headers, cookie, ...options.headers } });
 const state = async () => wifiState.parse((await call({ url: WIFI_API + '/state' })).json());
 
 describe('Wi-Fi API', () => {
   it('guards the session, reads, and writes against unauthorized and cross-origin requests', async () => {
-    expect((await app.inject({ url: WIFI_API + '/state', headers: { host } })).statusCode).toBe(401);
-    expect((await app.inject({ method: 'POST', url: API + '/session', headers: { host } })).statusCode).toBe(403);
-    expect((await call({ url: WIFI_API + '/state', headers: { host: 'different.invalid' } })).statusCode).toBe(403);
-    expect((await call({ url: WIFI_API + '/state', headers: { origin: 'https://different.invalid' } })).statusCode).toBe(403);
-    expect((await call({ url: WIFI_API + '/events', headers: { 'sec-fetch-site': 'cross-site' } })).statusCode).toBe(403);
-    const write = await call({ method: 'POST', url: WIFI_API + '/scan', headers: { [APP_HEADER]: 'status' } });
+    expect((await app.inject({ url: WIFI_API + '/state', headers: { host } })).statusCode).toBe(
+      401,
+    );
+    expect(
+      (await app.inject({ method: 'POST', url: API + '/session', headers: { host } })).statusCode,
+    ).toBe(403);
+    expect(
+      (await call({ url: WIFI_API + '/state', headers: { host: 'different.invalid' } })).statusCode,
+    ).toBe(403);
+    expect(
+      (await call({ url: WIFI_API + '/state', headers: { origin: 'https://different.invalid' } }))
+        .statusCode,
+    ).toBe(403);
+    expect(
+      (await call({ url: WIFI_API + '/events', headers: { 'sec-fetch-site': 'cross-site' } }))
+        .statusCode,
+    ).toBe(403);
+    const write = await call({
+      method: 'POST',
+      url: WIFI_API + '/scan',
+      headers: { [APP_HEADER]: 'status' },
+    });
     expect(write.statusCode).toBe(403);
     expect(write.headers['access-control-allow-origin']).toBeUndefined();
     expect(write.headers['x-frame-options']).toBe('DENY');
-    const invalidated = await call({ url: WIFI_API + '/state', headers: { cookie: 'peak_session=expired' } });
+    const invalidated = await call({
+      url: WIFI_API + '/state',
+      headers: { cookie: 'peak_session=expired' },
+    });
     expect(invalidated.json()).toMatchObject({ error: { code: 'UNAUTHORIZED' } });
   });
 
   it('validates input and keeps parser details and password text out of errors', async () => {
     const requests: InjectOptions[] = [
       { method: 'PUT', url: WIFI_API + '/radio', payload: { enabled: 'true' } },
-      { method: 'POST', url: WIFI_API + '/connect', payload: { networkId: 'unknown', password: 'redact-me', extra: 1 } },
+      {
+        method: 'POST',
+        url: WIFI_API + '/connect',
+        payload: { networkId: 'unknown', password: 'redact-me', extra: 1 },
+      },
       { method: 'DELETE', url: WIFI_API + '/profiles/invalid' },
       { method: 'DELETE', url: WIFI_API + '/operations/invalid' },
       { method: 'GET', url: WIFI_API + '/state?password=redact-me' },
@@ -59,20 +92,39 @@ describe('Wi-Fi API', () => {
       expect(response.json()).toMatchObject({ error: { code: 'INVALID_REQUEST' } });
       expect(response.body).not.toContain('redact-me');
     }
-    const missing = await call({ method: 'POST', url: WIFI_API + '/connect', payload: { networkId: 'unknown' } });
+    const missing = await call({
+      method: 'POST',
+      url: WIFI_API + '/connect',
+      payload: { networkId: 'unknown' },
+    });
     expect(missing.statusCode).toBe(404);
     expect(missing.json()).toMatchObject({ error: { code: 'NETWORK_NOT_FOUND' } });
-    expect((await call({ method: 'PATCH', url: WIFI_API + '/profiles/' + randomUUID(), payload: { autoConnect: false } })).statusCode).toBe(404);
+    expect(
+      (
+        await call({
+          method: 'PATCH',
+          url: WIFI_API + '/profiles/' + randomUUID(),
+          payload: { autoConnect: false },
+        })
+      ).statusCode,
+    ).toBe(404);
   });
 
   it('starts asynchronous scans and connects, and serializes conflicting connection transitions', async () => {
     const scan = await call({ method: 'POST', url: WIFI_API + '/scan' });
     expect(scan.statusCode).toBe(202);
     const scanId = operationResponse.parse(scan.json()).operationId;
-    expect((await call({ method: 'POST', url: WIFI_API + '/scan' })).json()).toMatchObject({ error: { code: 'CONFLICT' } });
-    const connected = await call({ method: 'POST', url: WIFI_API + '/connect', payload: {
-      networkId: demoNetworkIds.secured, password: 'common-demo-24',
-    } });
+    expect((await call({ method: 'POST', url: WIFI_API + '/scan' })).json()).toMatchObject({
+      error: { code: 'CONFLICT' },
+    });
+    const connected = await call({
+      method: 'POST',
+      url: WIFI_API + '/connect',
+      payload: {
+        networkId: demoNetworkIds.secured,
+        password: 'common-demo-24',
+      },
+    });
     expect(connected.statusCode).toBe(202);
     const joinId = operationResponse.parse(connected.json()).operationId;
     expect((await call({ method: 'POST', url: WIFI_API + '/disconnect' })).statusCode).toBe(409);
@@ -87,33 +139,65 @@ describe('Wi-Fi API', () => {
   it('updates radio and profile preferences, cancels and disconnects, and forgets saved profiles', async () => {
     const profileId = (await state()).connection!.profileId;
     const profileUrl = WIFI_API + '/profiles/' + profileId;
-    const updated = await call({ method: 'PATCH', url: profileUrl, payload: { autoConnect: false } });
-    expect(wifiState.parse(updated.json()).profiles.find(({ uuid }) => uuid === profileId)?.autoConnect).toBe(false);
-    const radio = (enabled: boolean) => call({ method: 'PUT', url: WIFI_API + '/radio', payload: { enabled } });
+    const updated = await call({
+      method: 'PATCH',
+      url: profileUrl,
+      payload: { autoConnect: false },
+    });
+    expect(
+      wifiState.parse(updated.json()).profiles.find(({ uuid }) => uuid === profileId)?.autoConnect,
+    ).toBe(false);
+    const radio = (enabled: boolean) =>
+      call({ method: 'PUT', url: WIFI_API + '/radio', payload: { enabled } });
     expect(wifiState.parse((await radio(false)).json()).enabled).toBe(false);
     expect(wifiState.parse((await radio(true)).json()).enabled).toBe(true);
-    await vi.waitFor(async () => { expect((await state()).operations).toHaveLength(0); });
+    await vi.waitFor(async () => {
+      expect((await state()).operations).toHaveLength(0);
+    });
 
-    const attempt = await call({ method: 'POST', url: WIFI_API + '/connect', payload: { networkId: demoNetworkIds.open } });
+    const attempt = await call({
+      method: 'POST',
+      url: WIFI_API + '/connect',
+      payload: { networkId: demoNetworkIds.open },
+    });
     const id = operationResponse.parse(attempt.json()).operationId;
     const cancelled = await call({ method: 'DELETE', url: WIFI_API + '/operations/' + id });
     expect(wifiState.parse(cancelled.json()).recentOperations[0]?.result.status).toBe('cancelled');
-    expect(wifiState.parse((await call({ method: 'POST', url: WIFI_API + '/disconnect' })).json()).connection).toBeNull();
-    expect(wifiState.parse((await call({ method: 'DELETE', url: profileUrl })).json()).profiles.some(({ uuid }) => uuid === profileId)).toBe(false);
+    expect(
+      wifiState.parse((await call({ method: 'POST', url: WIFI_API + '/disconnect' })).json())
+        .connection,
+    ).toBeNull();
+    expect(
+      wifiState
+        .parse((await call({ method: 'DELETE', url: profileUrl })).json())
+        .profiles.some(({ uuid }) => uuid === profileId),
+    ).toBe(false);
   });
 
   it('delivers an initial event and new revisions over HTTP without exposing state or credentials', async () => {
     const address = await app.listen({ host: '127.0.0.1', port: 0 });
     const chunks: string[] = [];
     let subscribed!: () => void;
-    const ready = new Promise<void>((resolve) => { subscribed = resolve; });
-    let failure!: (error: Error) => void;
-    const failed = new Promise<never>((_resolve, reject) => { failure = reject; });
-    const stream = httpRequest(address + WIFI_API + '/events', { headers: { ...headers, cookie } }, (response) => {
-      response.setEncoding('utf8');
-      response.on('data', (data: string) => { chunks.push(data); if (chunks.join('').includes('event: wifi-state')) subscribed(); });
+    const ready = new Promise<void>((resolve) => {
+      subscribed = resolve;
     });
+    let failure!: (error: Error) => void;
+    const failed = new Promise<never>((_resolve, reject) => {
+      failure = reject;
+    });
+    const stream = httpRequest(
+      address + WIFI_API + '/events',
+      { headers: { ...headers, cookie } },
+      (response) => {
+        response.setEncoding('utf8');
+        response.on('data', (data: string) => {
+          chunks.push(data);
+          if (chunks.join('').includes('event: wifi-state')) subscribed();
+        });
+      },
+    );
     stream.on('error', failure);
+    stream.setTimeout(3000, () => stream.destroy(new Error('Wi-Fi event stream timed out.')));
     stream.end();
     try {
       await Promise.race([ready, failed]);

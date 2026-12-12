@@ -1,49 +1,137 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Wi-Fi API · Peak OS</title>
-<link rel="icon" href="../assets/peak.svg" type="image/svg+xml">
-<link rel="stylesheet" href="../assets/styles.css">
-<script src="../assets/navigation.js" defer></script>
-</head>
-<body>
-<a class="skip" href="#content">Skip to content</a>
-<div class="shell">
-<aside>
-<a class="brand" href="../index.html"><img src="../assets/peak.svg" alt="" width="34" height="34"><span>Peak OS <small>Documentation</small></span></a>
-<nav aria-label="Documentation"><ul><li><span>Project</span><ul><li><a href="../index.html">Overview</a></li><li><a href="../getting-started.html">Getting started</a></li><li><a href="../roadmap.html">Roadmap</a></li></ul></li><li><span>Development</span><ul><li><a href="../architecture.html">Architecture</a></li><li><a href="../development.html">Development</a></li><li><a href="../security.html">Security</a></li><li><a href="../design-system.html">Design system</a></li></ul></li><li><span>Reference</span><ul><li><a href="../modules/wifi.html">Wi-Fi settings</a></li><li><a href="../api/wifi.html" aria-current="page">Wi-Fi API</a></li></ul></li></ul></nav>
-</aside>
-<main id="content">
-<header><h1>Wi-Fi API</h1></header>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Wi-Fi API · Peak OS</title>
+    <link rel="icon" href="../assets/peak.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="../assets/styles.css" />
+    <script src="../assets/navigation.js" defer></script>
+  </head>
+  <body>
+    <a class="skip" href="#content">Skip to content</a>
+    <div class="shell">
+      <aside>
+        <a class="brand" href="../index.html"
+          ><img src="../assets/peak.svg" alt="" width="34" height="34" /><span
+            >Peak OS <small>Documentation</small></span
+          ></a
+        >
+        <nav aria-label="Documentation">
+          <ul>
+            <li>
+              <span>Project</span>
+              <ul>
+                <li><a href="../index.html">Overview</a></li>
+                <li><a href="../getting-started.html">Getting started</a></li>
+                <li><a href="../roadmap.html">Roadmap</a></li>
+              </ul>
+            </li>
+            <li>
+              <span>Development</span>
+              <ul>
+                <li><a href="../architecture.html">Architecture</a></li>
+                <li><a href="../development.html">Development</a></li>
+                <li><a href="../security.html">Security</a></li>
+                <li><a href="../design-system.html">Design system</a></li>
+              </ul>
+            </li>
+            <li>
+              <span>Reference</span>
+              <ul>
+                <li><a href="../modules/wifi.html">Wi-Fi settings</a></li>
+                <li><a href="../api/wifi.html" aria-current="page">Wi-Fi API</a></li>
+              </ul>
+            </li>
+          </ul>
+        </nav>
+      </aside>
+      <main id="content">
+        <header><h1>Wi-Fi API</h1></header>
 
-<p class="intro">The REST API accepts JSON commands. Server-sent events advertise revisions of the current snapshot.</p>
-<h2>Session and endpoints</h2>
-<p>Bootstrap with <code>POST /api/v1/session</code> and use the returned cookie. All Wi-Fi endpoints require that cookie. Writes, including session bootstrap, require the matching <code>Origin</code> and <code>X-Peak-App: settings</code>. Pass <code>Content-Type: application/json</code> when sending a body. GET routes and endpoints with an empty body reject extra parameters.</p>
-<table><thead><tr><th scope="col">Method and path under <code>/api/v1/wifi</code></th><th scope="col">Request</th><th scope="col">Success</th></tr></thead><tbody>
-<tr><td><code>GET /state</code></td><td>None</td><td>200 snapshot</td></tr>
-<tr><td><code>GET /events</code></td><td>None</td><td>200 event stream</td></tr>
-<tr><td><code>POST /scan</code></td><td>Empty</td><td>202 operation ID</td></tr>
-<tr><td><code>PUT /radio</code></td><td>Boolean <code>enabled</code></td><td>200 snapshot</td></tr>
-<tr><td><code>POST /connect</code></td><td>String <code>networkId</code>, optional 1–128 character <code>password</code> and boolean <code>autoConnect</code></td><td>202 operation ID</td></tr>
-<tr><td><code>DELETE /operations/:id</code></td><td>Connection operation UUID</td><td>200 snapshot</td></tr>
-<tr><td><code>POST /disconnect</code></td><td>Empty</td><td>200 snapshot</td></tr>
-<tr><td><code>PATCH /profiles/:uuid</code></td><td>Profile UUID and boolean <code>autoConnect</code></td><td>200 snapshot</td></tr>
-<tr><td><code>DELETE /profiles/:uuid</code></td><td>Profile UUID</td><td>200 snapshot</td></tr>
-</tbody></table>
-<h2>JSON examples</h2>
-<h3>Connect to Maple Guest</h3>
-<pre><code>{
+        <p class="intro">
+          The REST API accepts JSON commands. Server-sent events advertise revisions of the current
+          snapshot.
+        </p>
+        <h2>Session and endpoints</h2>
+        <p>
+          Bootstrap with <code>POST /api/v1/session</code> and use the returned cookie. All Wi-Fi
+          endpoints require that cookie. Writes, including session bootstrap, require the matching
+          <code>Origin</code> and <code>X-Peak-App: settings</code>. Pass
+          <code>Content-Type: application/json</code> when sending a body. GET routes and endpoints
+          with an empty body reject extra parameters.
+        </p>
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Method and path under <code>/api/v1/wifi</code></th>
+              <th scope="col">Request</th>
+              <th scope="col">Success</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>GET /state</code></td>
+              <td>None</td>
+              <td>200 snapshot</td>
+            </tr>
+            <tr>
+              <td><code>GET /events</code></td>
+              <td>None</td>
+              <td>200 event stream</td>
+            </tr>
+            <tr>
+              <td><code>POST /scan</code></td>
+              <td>Empty</td>
+              <td>202 operation ID</td>
+            </tr>
+            <tr>
+              <td><code>PUT /radio</code></td>
+              <td>Boolean <code>enabled</code></td>
+              <td>200 snapshot</td>
+            </tr>
+            <tr>
+              <td><code>POST /connect</code></td>
+              <td>
+                String <code>networkId</code>, optional 1–128 character <code>password</code> and
+                boolean <code>autoConnect</code>
+              </td>
+              <td>202 operation ID</td>
+            </tr>
+            <tr>
+              <td><code>DELETE /operations/:id</code></td>
+              <td>Connection operation UUID</td>
+              <td>200 snapshot</td>
+            </tr>
+            <tr>
+              <td><code>POST /disconnect</code></td>
+              <td>Empty</td>
+              <td>200 snapshot</td>
+            </tr>
+            <tr>
+              <td><code>PATCH /profiles/:uuid</code></td>
+              <td>Profile UUID and boolean <code>autoConnect</code></td>
+              <td>200 snapshot</td>
+            </tr>
+            <tr>
+              <td><code>DELETE /profiles/:uuid</code></td>
+              <td>Profile UUID</td>
+              <td>200 snapshot</td>
+            </tr>
+          </tbody>
+        </table>
+        <h2>JSON examples</h2>
+        <h3>Connect to Maple Guest</h3>
+        <pre><code>{
   "networkId": "net_N4kt",
   "autoConnect": false
 }</code></pre>
-<h3>Accepted operation</h3>
-<pre><code>{
+        <h3>Accepted operation</h3>
+        <pre><code>{
   "operationId": "e07c708c-197b-4c75-9cd8-7445bb573d75"
 }</code></pre>
-<h3>Snapshot for a disabled simulated radio</h3>
-<pre><code>{
+        <h3>Snapshot for a disabled simulated radio</h3>
+        <pre><code>{
   "instanceId": "4bf591e3-627e-4d35-a35f-2ce25f2ee07e",
   "revision": 8,
   "provider": "mock",
@@ -56,29 +144,59 @@
   "operations": [],
   "recentOperations": []
 }</code></pre>
-<p>Networks include an opaque <code>id</code>, <code>ssid</code>, <code>security</code>, and 0–100 <code>signal</code>. Profiles add a stable <code>uuid</code>, reference <code>networkId</code>, and expose <code>autoConnect</code>. Connections include a network, profile UUID, IP and MAC addresses, and <code>connectivity</code> of <code>internet</code>, <code>limited</code>, or <code>captive</code>. Adapter values are <code>available</code>, <code>missing</code>, and <code>blocked</code>. Definitions live in <code>packages/contracts/src/index.ts</code>.</p>
-<h2>Events and asynchronous work</h2>
-<pre><code>event: wifi-state
+        <p>
+          Networks include an opaque <code>id</code>, <code>ssid</code>, <code>security</code>, and
+          0–100 <code>signal</code>. Profiles add a stable <code>uuid</code>, reference
+          <code>networkId</code>, and expose <code>autoConnect</code>. Connections include a
+          network, profile UUID, IP and MAC addresses, and <code>connectivity</code> of
+          <code>internet</code>, <code>limited</code>, or <code>captive</code>. Adapter values are
+          <code>available</code>, <code>missing</code>, and <code>blocked</code>. Definitions live
+          in <code>packages/contracts/src/index.ts</code>.
+        </p>
+        <h2>Events and asynchronous work</h2>
+        <pre><code>event: wifi-state
 data: {"instanceId":"4bf591e3-627e-4d35-a35f-2ce25f2ee07e","revision":9}
 </code></pre>
-<p>The stream sends a revision on subscription and after state changes. Heartbeat comments keep idle streams active. After a reconnect or a changed revision, read <code>/state</code>. A new <code>instanceId</code> invalidates prior revisions and operation IDs. A 202 response acknowledges the operation. Find it by ID in <code>operations</code>, then read its result in <code>recentOperations</code> (up to 12) as <code>success</code>, <code>cancelled</code>, or <code>failed</code> with a code. After a request timeout, refresh the snapshot before resubmitting.</p>
-<h2>Error codes</h2>
-<pre><code>{
+        <p>
+          The stream sends a revision on subscription and after state changes. Heartbeat comments
+          keep idle streams active. After a reconnect or a changed revision, read
+          <code>/state</code>. A new <code>instanceId</code> invalidates prior revisions and
+          operation IDs. A 202 response acknowledges the operation. Find it by ID in
+          <code>operations</code>, then read its result in <code>recentOperations</code> (up to 12)
+          as <code>success</code>, <code>cancelled</code>, or <code>failed</code> with a code. After
+          a request timeout, refresh the snapshot before resubmitting.
+        </p>
+        <h2>Error codes</h2>
+        <pre><code>{
   "error": {
     "code": "NETWORK_NOT_FOUND",
     "message": "This network is no longer in range."
   }
 }</code></pre>
-<ul>
-<li><strong>400</strong> <code>INVALID_REQUEST</code>, including invalid JSON, body sizes, or media types when returned with the corresponding HTTP client-error status.</li>
-<li><strong>401 or 403</strong> <code>UNAUTHORIZED</code> or <code>FORBIDDEN</code>.</li>
-<li><strong>404</strong> <code>NETWORK_NOT_FOUND</code>, <code>PROFILE_NOT_FOUND</code>, <code>OPERATION_NOT_FOUND</code>, or <code>NOT_FOUND</code>.</li>
-<li><strong>409</strong> <code>CONFLICT</code>, <code>RADIO_DISABLED</code>, <code>ADAPTER_UNAVAILABLE</code>, or <code>HARDWARE_BLOCKED</code>.</li>
-<li><strong>422</strong> <code>UNSUPPORTED_SECURITY</code>. <strong>500</strong> <code>INTERNAL_ERROR</code>.</li>
-<li><strong>Operation result</strong> <code>INCORRECT_PASSWORD</code>, <code>CONNECTION_FAILED</code>, or <code>CONNECTION_TIMEOUT</code>.</li>
-</ul>
-
-</main>
-</div>
-</body>
+        <ul>
+          <li>
+            <strong>400, 413, or 415</strong> <code>INVALID_REQUEST</code> for invalid input,
+            oversized bodies, or unsupported media types.
+          </li>
+          <li><strong>401 or 403</strong> <code>UNAUTHORIZED</code> or <code>FORBIDDEN</code>.</li>
+          <li>
+            <strong>404</strong> <code>NETWORK_NOT_FOUND</code>, <code>PROFILE_NOT_FOUND</code>,
+            <code>OPERATION_NOT_FOUND</code>, or <code>NOT_FOUND</code>.
+          </li>
+          <li>
+            <strong>409</strong> <code>CONFLICT</code>, <code>RADIO_DISABLED</code>,
+            <code>ADAPTER_UNAVAILABLE</code>, or <code>HARDWARE_BLOCKED</code>.
+          </li>
+          <li>
+            <strong>422</strong> <code>UNSUPPORTED_SECURITY</code>. <strong>500</strong>
+            <code>INTERNAL_ERROR</code>.
+          </li>
+          <li>
+            <strong>Operation result</strong> <code>INCORRECT_PASSWORD</code>,
+            <code>CONNECTION_FAILED</code>, or <code>CONNECTION_TIMEOUT</code>.
+          </li>
+        </ul>
+      </main>
+    </div>
+  </body>
 </html>

@@ -1,56 +1,167 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Architecture · Peak OS</title>
-<link rel="icon" href="assets/peak.svg" type="image/svg+xml">
-<link rel="stylesheet" href="assets/styles.css">
-<script src="assets/navigation.js" defer></script>
-</head>
-<body>
-<a class="skip" href="#content">Skip to content</a>
-<div class="shell">
-<aside>
-<a class="brand" href="index.html"><img src="assets/peak.svg" alt="" width="34" height="34"><span>Peak OS <small>Documentation</small></span></a>
-<nav aria-label="Documentation"><ul><li><span>Project</span><ul><li><a href="index.html">Overview</a></li><li><a href="getting-started.html">Getting started</a></li><li><a href="roadmap.html">Roadmap</a></li></ul></li><li><span>Development</span><ul><li><a href="architecture.html" aria-current="page">Architecture</a></li><li><a href="development.html">Development</a></li><li><a href="security.html">Security</a></li><li><a href="design-system.html">Design system</a></li></ul></li><li><span>Reference</span><ul><li><a href="modules/wifi.html">Wi-Fi settings</a></li><li><a href="api/wifi.html">Wi-Fi API</a></li></ul></li></ul></nav>
-</aside>
-<main id="content">
-<header><h1>Architecture</h1></header>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Architecture · Peak OS</title>
+    <link rel="icon" href="assets/peak.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="assets/styles.css" />
+    <script src="assets/navigation.js" defer></script>
+  </head>
+  <body>
+    <a class="skip" href="#content">Skip to content</a>
+    <div class="shell">
+      <aside>
+        <a class="brand" href="index.html"
+          ><img src="assets/peak.svg" alt="" width="34" height="34" /><span
+            >Peak OS <small>Documentation</small></span
+          ></a
+        >
+        <nav aria-label="Documentation">
+          <ul>
+            <li>
+              <span>Project</span>
+              <ul>
+                <li><a href="index.html">Overview</a></li>
+                <li><a href="getting-started.html">Getting started</a></li>
+                <li><a href="roadmap.html">Roadmap</a></li>
+              </ul>
+            </li>
+            <li>
+              <span>Development</span>
+              <ul>
+                <li><a href="architecture.html" aria-current="page">Architecture</a></li>
+                <li><a href="development.html">Development</a></li>
+                <li><a href="security.html">Security</a></li>
+                <li><a href="design-system.html">Design system</a></li>
+              </ul>
+            </li>
+            <li>
+              <span>Reference</span>
+              <ul>
+                <li><a href="modules/wifi.html">Wi-Fi settings</a></li>
+                <li><a href="api/wifi.html">Wi-Fi API</a></li>
+              </ul>
+            </li>
+          </ul>
+        </nav>
+      </aside>
+      <main id="content">
+        <header><h1>Architecture</h1></header>
 
-<p class="intro">A browser renders the system applications. A single loopback daemon controls access to the operating system boundary.</p>
-<h2>Component boundaries</h2>
-<figure>
-<svg class="diagram" viewBox="0 0 760 180" role="img" aria-labelledby="diagram-title diagram-description" xmlns="http://www.w3.org/2000/svg">
-  <title id="diagram-title">Peak OS component boundaries</title>
-  <desc id="diagram-description">Firefox System Settings communicates through REST and server-sent events with peakd, which dispatches typed commands to the mock Wi-Fi provider.</desc>
-  <defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto-start-reverse"><path d="M0 0 L9 3 L0 6Z" fill="currentColor"/></marker></defs>
-  <g fill="var(--panel)" stroke="var(--line)" stroke-width="2">
-    <rect x="18" y="52" width="183" height="76" rx="12"/><rect x="284" y="52" width="192" height="76" rx="12"/><rect x="559" y="52" width="182" height="76" rx="12"/>
-  </g>
-  <g stroke="currentColor" marker-end="url(#arrow)" stroke-width="2"><path d="M212 90h58"/><path d="M487 90h58"/></g>
-  <g fill="currentColor" text-anchor="middle" font-family="system-ui"><text x="109" y="82" font-weight="700">System Settings</text><text x="109" y="105" font-size="13">Firefox</text><text x="380" y="82" font-weight="700">peakd</text><text x="380" y="105" font-size="13">REST and SSE</text><text x="650" y="82" font-weight="700">Wi-Fi provider</text><text x="650" y="105" font-size="13">Simulated adapter</text></g>
-</svg>
-<figcaption>Settings issues typed requests. The daemon owns Wi-Fi state and delegates operations to the provider.</figcaption>
-</figure>
-<table><thead><tr><th scope="col">Location</th><th scope="col">Responsibility</th></tr></thead><tbody>
-<tr><td><code>apps/settings</code></td><td>React feature modules and a same-origin API client.</td></tr>
-<tr><td><code>services/peakd</code></td><td>HTTP routing, validation, local sessions, events, static assets, and Wi-Fi providers.</td></tr>
-<tr><td><code>packages/contracts</code></td><td>Zod schemas, inferred TypeScript types, and error codes.</td></tr>
-<tr><td><code>packages/ui</code></td><td>Peak design tokens and shared React components bundled with Settings.</td></tr>
-<tr><td><code>docs</code>, <code>tests/e2e</code>, <code>packaging/debian</code></td><td>Static Help content, compiled-runtime Firefox tests, and a reserved Debian packaging directory.</td></tr>
-</tbody></table>
-<h2>Wi-Fi data flow</h2>
-<ol>
-<li>The browser opens a local Settings session and reads the authoritative snapshot.</li>
-<li>HTTP routes validate the request and verify permissions. The Wi-Fi service calls the provider interface.</li>
-<li>Each provider transition advances its revision. An SSE notice carries the current daemon instance and revision.</li>
-<li>The typed client fetches the latest snapshot when a notice arrives. It reconciles revisions within the same instance and refreshes after a reconnect.</li>
-</ol>
-<h2>Future Linux integration</h2>
-<p>A future NetworkManager provider will use the system D-Bus directly. Debian packaging will define the systemd service and the unprivileged user. Session identity, application permissions, and scoped Polkit authorization must be in place before privileged changes. The browser continues to use the same contract.</p>
-
-</main>
-</div>
-</body>
+        <p class="intro">
+          A browser renders the system applications. A single loopback daemon controls access to the
+          operating system boundary.
+        </p>
+        <h2>Component boundaries</h2>
+        <figure>
+          <svg
+            class="diagram"
+            viewBox="0 0 760 180"
+            role="img"
+            aria-labelledby="diagram-title diagram-description"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <title id="diagram-title">Peak OS component boundaries</title>
+            <desc id="diagram-description">
+              Firefox System Settings communicates through REST and server-sent events with peakd,
+              which dispatches typed commands to the mock Wi-Fi provider.
+            </desc>
+            <defs>
+              <marker
+                id="arrow"
+                markerWidth="10"
+                markerHeight="10"
+                refX="8"
+                refY="3"
+                orient="auto-start-reverse"
+              >
+                <path d="M0 0 L9 3 L0 6Z" fill="currentColor" />
+              </marker>
+            </defs>
+            <g fill="var(--panel)" stroke="var(--line)" stroke-width="2">
+              <rect x="18" y="52" width="183" height="76" rx="12" />
+              <rect x="284" y="52" width="192" height="76" rx="12" />
+              <rect x="559" y="52" width="182" height="76" rx="12" />
+            </g>
+            <g stroke="currentColor" marker-end="url(#arrow)" stroke-width="2">
+              <path d="M212 90h58" />
+              <path d="M487 90h58" />
+            </g>
+            <g fill="currentColor" text-anchor="middle" font-family="system-ui">
+              <text x="109" y="82" font-weight="700">System Settings</text>
+              <text x="109" y="105" font-size="13">Firefox</text>
+              <text x="380" y="82" font-weight="700">peakd</text>
+              <text x="380" y="105" font-size="13">REST and SSE</text>
+              <text x="650" y="82" font-weight="700">Wi-Fi provider</text>
+              <text x="650" y="105" font-size="13">Simulated adapter</text>
+            </g>
+          </svg>
+          <figcaption>
+            Settings issues typed requests. The daemon owns Wi-Fi state and delegates operations to
+            the provider.
+          </figcaption>
+        </figure>
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Location</th>
+              <th scope="col">Responsibility</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>apps/settings</code></td>
+              <td>React feature modules and a same-origin API client.</td>
+            </tr>
+            <tr>
+              <td><code>services/peakd</code></td>
+              <td>
+                HTTP routing, validation, local sessions, events, static assets, and Wi-Fi
+                providers.
+              </td>
+            </tr>
+            <tr>
+              <td><code>packages/contracts</code></td>
+              <td>Zod schemas, inferred TypeScript types, and error codes.</td>
+            </tr>
+            <tr>
+              <td><code>packages/ui</code></td>
+              <td>Peak design tokens and shared React components bundled with Settings.</td>
+            </tr>
+            <tr>
+              <td><code>docs</code>, <code>tests/e2e</code>, <code>packaging/debian</code></td>
+              <td>
+                Static Help content, compiled-runtime Firefox tests, and a reserved Debian packaging
+                directory.
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <h2>Wi-Fi data flow</h2>
+        <ol>
+          <li>The browser opens a local Settings session and reads the authoritative snapshot.</li>
+          <li>
+            HTTP routes validate the request and verify permissions. The Wi-Fi service calls the
+            provider interface.
+          </li>
+          <li>
+            Each provider transition advances its revision. An SSE notice carries the current daemon
+            instance and revision.
+          </li>
+          <li>
+            The typed client fetches the latest snapshot when a notice arrives. It reconciles
+            revisions within the same instance and refreshes after a reconnect.
+          </li>
+        </ol>
+        <h2>Future Linux integration</h2>
+        <p>
+          A future NetworkManager provider will use the system D-Bus directly. Debian packaging will
+          define the systemd service and the unprivileged user. Session identity, application
+          permissions, and scoped Polkit authorization must be in place before privileged changes.
+          The browser continues to use the same contract.
+        </p>
+      </main>
+    </div>
+  </body>
 </html>

@@ -8,10 +8,14 @@ const children = [
     env: { ...process.env, PEAK_MODE: 'development' },
     stdio: 'inherit',
   }),
-  spawn(process.execPath, [fileURLToPath(new URL('../node_modules/vite/bin/vite.js', import.meta.url))], {
-    cwd: fileURLToPath(new URL('../apps/settings', import.meta.url)),
-    stdio: 'inherit',
-  }),
+  spawn(
+    process.execPath,
+    [fileURLToPath(new URL('../node_modules/vite/bin/vite.js', import.meta.url))],
+    {
+      cwd: fileURLToPath(new URL('../apps/settings', import.meta.url)),
+      stdio: 'inherit',
+    },
+  ),
 ];
 
 let stopping = false;

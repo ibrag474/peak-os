@@ -9,7 +9,9 @@ test('manages Wi-Fi through the compiled app and live daemon', async ({ page }) 
   await expect(page.getByText('Wi-Fi is off')).toBeVisible();
   await radio.click();
   await expect(page.getByText('Scanning…')).toBeVisible();
-  await expect(page.getByText('Cedar House')).toBeVisible();
+  await expect(
+    page.getByRole('region', { name: 'Current network' }).getByText('Cedar House'),
+  ).toBeVisible();
   await page.getByRole('button', { name: 'Refresh' }).click();
   await expect(page.getByText('Scanning…')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Refresh' })).toBeEnabled();
@@ -46,7 +48,10 @@ test('manages Wi-Fi through the compiled app and live daemon', async ({ page }) 
   await expect(current.getByText('Common Ground')).toBeVisible();
   await current.getByRole('button', { name: 'Details for Common Ground' }).click();
   await details.getByRole('button', { name: 'Forget network…' }).click();
-  await page.getByRole('dialog', { name: 'Forget Common Ground?' }).getByRole('button', { name: 'Forget network', exact: true }).click();
+  await page
+    .getByRole('dialog', { name: 'Forget Common Ground?' })
+    .getByRole('button', { name: 'Forget network', exact: true })
+    .click();
   await expect(current.getByText('Not connected')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Connect to Common Ground' })).toBeVisible();
 });
@@ -60,7 +65,9 @@ test('recovers after the backend becomes reachable', async ({ page }) => {
   await expect(page.getByRole('switch', { name: 'Wi-Fi', exact: true })).toBeEnabled();
 });
 
-test('fits desktop light, tablet dark, and narrow keyboard navigation', async ({ page }, testInfo) => {
+test('fits desktop light, tablet dark, and narrow keyboard navigation', async ({
+  page,
+}, testInfo) => {
   await page.setViewportSize({ width: 1360, height: 900 });
   await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
   await page.goto('/');

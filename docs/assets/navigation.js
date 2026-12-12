@@ -5,9 +5,13 @@ function fallbackCopy(code) {
   if (!selection) return false;
   selection.removeAllRanges();
   selection.addRange(range);
-  const copied = document.execCommand('copy');
-  if (copied) selection.removeAllRanges();
-  return copied;
+  try {
+    const copied = document.execCommand('copy');
+    if (copied) selection.removeAllRanges();
+    return copied;
+  } catch {
+    return false;
+  }
 }
 
 function highlightJson(code, source) {
@@ -51,7 +55,9 @@ for (const code of document.querySelectorAll('pre > code')) {
     }
     button.textContent = copied ? 'Copied' : 'Press Ctrl+C';
     clearTimeout(reset);
-    reset = setTimeout(() => { button.textContent = 'Copy code'; }, 1800);
+    reset = setTimeout(() => {
+      button.textContent = 'Copy code';
+    }, 1800);
   });
   pre.before(example);
   example.append(pre, button);

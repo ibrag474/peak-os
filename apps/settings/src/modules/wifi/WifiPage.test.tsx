@@ -9,19 +9,39 @@ import { JoinDialog } from './components/JoinDialog';
 import { DetailsDialog } from './components/DetailsDialog';
 import { wifiApi } from '../../services/wifi-api';
 
-const stream = vi.hoisted(() => ({ state: undefined as WifiState | undefined, status: 'loading', retry: vi.fn(), update: vi.fn() }));
+const stream = vi.hoisted(() => ({
+  state: undefined as WifiState | undefined,
+  status: 'loading',
+  retry: vi.fn(),
+  update: vi.fn(),
+}));
 vi.mock('./hooks/useWifi', () => ({ useWifi: () => stream }));
 vi.mock('../../services/wifi-api', () => ({
-  wifiApi: { setEnabled: vi.fn().mockResolvedValue(undefined), scan: vi.fn().mockResolvedValue(undefined) },
+  wifiApi: {
+    setEnabled: vi.fn().mockResolvedValue(undefined),
+    scan: vi.fn().mockResolvedValue(undefined),
+  },
   WifiApiError: class extends Error {},
 }));
 
-const network: Network = { id: 'net_L8dw', ssid: 'Cedar House', signal: 89, security: 'wpa2-personal' };
+const network: Network = {
+  id: 'net_L8dw',
+  ssid: 'Cedar House',
+  signal: 89,
+  security: 'wpa2-personal',
+};
 const fixture: WifiState = {
-  instanceId: '4bf591e3-627e-4d35-a35f-2ce25f2ee07e', enabled: true, revision: 1, provider: 'mock',
-  adapter: 'available', connection: null, profiles: [], scan: { status: 'idle', lastCompletedAt: null },
+  instanceId: '4bf591e3-627e-4d35-a35f-2ce25f2ee07e',
+  enabled: true,
+  revision: 1,
+  provider: 'mock',
+  adapter: 'available',
+  connection: null,
+  profiles: [],
+  scan: { status: 'idle', lastCompletedAt: null },
   networks: [network, { id: 'net_Y3bf', ssid: 'Campus', security: 'enterprise', signal: 31 }],
-  operations: [], recentOperations: [],
+  operations: [],
+  recentOperations: [],
 };
 
 afterEach(() => {
@@ -62,7 +82,11 @@ describe('Wi-Fi settings', () => {
 
   it('shows radio, scanning, and adapter states', () => {
     stream.status = 'online';
-    stream.state = { ...fixture, networks: [], scan: { status: 'scanning', lastCompletedAt: null } };
+    stream.state = {
+      ...fixture,
+      networks: [],
+      scan: { status: 'scanning', lastCompletedAt: null },
+    };
     const { rerender } = render(<WifiPage query="" />);
     expect(screen.getByRole('status')).toHaveTextContent('Scanning');
     stream.state = { ...fixture, enabled: false };
@@ -90,19 +114,46 @@ describe('Wi-Fi dialogs', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Connect', exact: true }));
     expect(onSubmit).toHaveBeenCalledWith('fictional-key', true);
     expect(password).toHaveValue('');
-    rerender(<JoinDialog {...controls} result={{ status: 'failed', code: 'INCORRECT_PASSWORD' }} />);
+    rerender(
+      <JoinDialog {...controls} result={{ status: 'failed', code: 'INCORRECT_PASSWORD' }} />,
+    );
     expect(screen.getByRole('alert')).toHaveTextContent('Incorrect password');
     await user.keyboard('{Escape}');
     expect(close).toHaveBeenCalledOnce();
   });
 
   it('displays details and asks for confirmation before forgetting', async () => {
-    const profile = { uuid: 'fad81593-be6b-4799-ba6e-1acf1fed8d0d', networkId: network.id, ssid: network.ssid, security: network.security, autoConnect: true };
+    const profile = {
+      uuid: 'fad81593-be6b-4799-ba6e-1acf1fed8d0d',
+      networkId: network.id,
+      ssid: network.ssid,
+      security: network.security,
+      autoConnect: true,
+    };
     const onForget = vi.fn();
     const onAutomatic = vi.fn();
-    render(<DetailsDialog network={network} profile={profile} displayNetwork={network} canConnect canManage busy={false}
-      connection={{ network, profileId: profile.uuid, connectivity: 'limited', ipAddress: '192.168.42.23', macAddress: '02:50:45:41:4b:01' }}
-      onClose={vi.fn()} onJoin={vi.fn()} onDisconnect={vi.fn()} onForget={onForget} onAutomatic={onAutomatic} />);
+    render(
+      <DetailsDialog
+        network={network}
+        profile={profile}
+        displayNetwork={network}
+        canConnect
+        canManage
+        busy={false}
+        connection={{
+          network,
+          profileId: profile.uuid,
+          connectivity: 'limited',
+          ipAddress: '192.168.42.23',
+          macAddress: '02:50:45:41:4b:01',
+        }}
+        onClose={vi.fn()}
+        onJoin={vi.fn()}
+        onDisconnect={vi.fn()}
+        onForget={onForget}
+        onAutomatic={onAutomatic}
+      />,
+    );
     expect(screen.getByText('192.168.42.23')).toBeInTheDocument();
     expect(screen.getByText('No internet access')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('switch', { name: 'Connect automatically' }));

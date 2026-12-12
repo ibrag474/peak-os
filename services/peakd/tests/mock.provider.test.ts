@@ -19,9 +19,16 @@ afterEach(() => {
 describe('mock radio', () => {
   it('sorts strongest first and uses the ID to break ties', () => {
     const current = provider.getState();
-    expect(sortNetworks(current.networks).map(({ id }) => id)).toEqual(current.networks.map(({ id }) => id));
+    expect(sortNetworks(current.networks).map(({ id }) => id)).toEqual(
+      current.networks.map(({ id }) => id),
+    );
     const a = current.networks[0]!;
-    expect(sortNetworks([{ ...a, id: 'b' }, { ...a, id: 'a' }]).map(({ id }) => id)).toEqual(['a', 'b']);
+    expect(
+      sortNetworks([
+        { ...a, id: 'b' },
+        { ...a, id: 'a' },
+      ]).map(({ id }) => id),
+    ).toEqual(['a', 'b']);
   });
 
   it('cancels work on disable and scans and reconnects on enable', () => {
@@ -29,13 +36,18 @@ describe('mock radio', () => {
     expect(provider.getState().scan.status).toBe('scanning');
     expect(() => provider.scan()).toThrow(expect.objectContaining({ code: 'CONFLICT' }));
     expect(provider.setEnabled(false)).toMatchObject({
-      enabled: false, connection: null, scan: { status: 'idle' },
+      enabled: false,
+      connection: null,
+      scan: { status: 'idle' },
       recentOperations: [{ id: scan.operationId, result: { status: 'cancelled' } }],
     });
     expect(() => provider.scan()).toThrow(expect.objectContaining({ code: 'RADIO_DISABLED' }));
     expect(provider.setEnabled(true).operations).toHaveLength(2);
     vi.advanceTimersByTime(40);
-    expect(provider.getState()).toMatchObject({ enabled: true, connection: { network: { id: home } } });
+    expect(provider.getState()).toMatchObject({
+      enabled: true,
+      connection: { network: { id: home } },
+    });
     expect(provider.getState().scan.lastCompletedAt).toBeTruthy();
   });
 
@@ -66,33 +78,52 @@ describe('mock connections', () => {
     vi.advanceTimersByTime(40);
     expect(provider.getState()).toMatchObject({
       connection: { network: { id: home } },
-      recentOperations: [{ id: operationId, result: { status: 'failed', code: 'INCORRECT_PASSWORD' } }],
+      recentOperations: [
+        { id: operationId, result: { status: 'failed', code: 'INCORRECT_PASSWORD' } },
+      ],
     });
     provider.connect({ networkId: secured, password: 'common-demo-24', autoConnect: false });
     vi.advanceTimersByTime(40);
     const snapshot = wifiState.parse(provider.getState());
     expect(snapshot.connection?.network.id).toBe(secured);
-    expect(snapshot.profiles.find(({ networkId }) => networkId === secured)?.autoConnect).toBe(false);
+    expect(snapshot.profiles.find(({ networkId }) => networkId === secured)?.autoConnect).toBe(
+      false,
+    );
     expect(JSON.stringify(snapshot)).not.toMatch(/common-demo-24|bad-password|password/);
   });
 
   it('connects and switches across supported security and connectivity states', () => {
-    for (const [networkId, connectivity] of [[studio, 'internet'], [captive, 'captive'], [limited, 'limited']]) {
+    for (const [networkId, connectivity] of [
+      [studio, 'internet'],
+      [captive, 'captive'],
+      [limited, 'limited'],
+    ]) {
       provider.connect({ networkId: networkId! });
       vi.advanceTimersByTime(40);
-      expect(provider.getState().connection).toMatchObject({ network: { id: networkId }, connectivity });
+      expect(provider.getState().connection).toMatchObject({
+        network: { id: networkId },
+        connectivity,
+      });
     }
   });
 
   it('cancels an active connection and rejects conflicting or unknown operations', () => {
     const { operationId } = provider.connect({ networkId: open });
-    expect(() => provider.connect({ networkId: studio })).toThrow(expect.objectContaining({ code: 'CONFLICT' }));
+    expect(() => provider.connect({ networkId: studio })).toThrow(
+      expect.objectContaining({ code: 'CONFLICT' }),
+    );
     expect(provider.cancel(operationId).operations).toHaveLength(0);
     vi.advanceTimersByTime(80);
     expect(provider.getState().connection?.network.id).toBe(home);
-    expect(() => provider.cancel(operationId)).toThrow(expect.objectContaining({ code: 'OPERATION_NOT_FOUND' }));
-    expect(() => provider.connect({ networkId: 'unknown' })).toThrow(expect.objectContaining({ code: 'NETWORK_NOT_FOUND' }));
-    expect(() => provider.connect({ networkId: 'net_U9ap' })).toThrow(expect.objectContaining({ code: 'UNSUPPORTED_SECURITY' }));
+    expect(() => provider.cancel(operationId)).toThrow(
+      expect.objectContaining({ code: 'OPERATION_NOT_FOUND' }),
+    );
+    expect(() => provider.connect({ networkId: 'unknown' })).toThrow(
+      expect.objectContaining({ code: 'NETWORK_NOT_FOUND' }),
+    );
+    expect(() => provider.connect({ networkId: 'net_U9ap' })).toThrow(
+      expect.objectContaining({ code: 'UNSUPPORTED_SECURITY' }),
+    );
   });
 
   it('preserves a profile on disconnect and deletes it on forget', () => {
@@ -107,25 +138,30 @@ describe('mock connections', () => {
     expect(provider.forget(profileId).connection).toBeNull();
     provider.connect({ networkId: home });
     vi.advanceTimersByTime(40);
-    expect(provider.getState().recentOperations[0]?.result).toEqual({ status: 'failed', code: 'INCORRECT_PASSWORD' });
+    expect(provider.getState().recentOperations[0]?.result).toEqual({
+      status: 'failed',
+      code: 'INCORRECT_PASSWORD',
+    });
   });
 
-  it.each([['failure', 'CONNECTION_FAILED'], ['timeout', 'CONNECTION_TIMEOUT']] as const)(
-    'reports %s', (scenario, code) => {
-      const fixture = new MockWifiProvider({ ...providerOptions, scenario });
-      fixture.connect({ networkId: open });
-      vi.advanceTimersByTime(80);
-      expect(fixture.getState().recentOperations[0]?.result).toEqual({ status: 'failed', code });
-      fixture.close();
-    },
-  );
+  it.each([
+    ['failure', 'CONNECTION_FAILED'],
+    ['timeout', 'CONNECTION_TIMEOUT'],
+  ] as const)('reports %s', (scenario, code) => {
+    const fixture = new MockWifiProvider({ ...providerOptions, scenario });
+    fixture.connect({ networkId: open });
+    vi.advanceTimersByTime(80);
+    expect(fixture.getState().recentOperations[0]?.result).toEqual({ status: 'failed', code });
+    fixture.close();
+  });
 
-  it.each([['no-adapter', 'ADAPTER_UNAVAILABLE'], ['blocked', 'HARDWARE_BLOCKED']] as const)(
-    'disables unavailable hardware in %s', (scenario, code) => {
-      const fixture = new MockWifiProvider({ ...providerOptions, scenario });
-      expect(() => fixture.setEnabled(true)).toThrow(expect.objectContaining({ code }));
-      expect(fixture.getState().networks).toHaveLength(0);
-      fixture.close();
-    },
-  );
+  it.each([
+    ['no-adapter', 'ADAPTER_UNAVAILABLE'],
+    ['blocked', 'HARDWARE_BLOCKED'],
+  ] as const)('disables unavailable hardware in %s', (scenario, code) => {
+    const fixture = new MockWifiProvider({ ...providerOptions, scenario });
+    expect(() => fixture.setEnabled(true)).toThrow(expect.objectContaining({ code }));
+    expect(fixture.getState().networks).toHaveLength(0);
+    fixture.close();
+  });
 });

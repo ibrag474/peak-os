@@ -1,42 +1,100 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Peak OS documentation · Peak OS</title>
-<link rel="icon" href="assets/peak.svg" type="image/svg+xml">
-<link rel="stylesheet" href="assets/styles.css">
-<script src="assets/navigation.js" defer></script>
-</head>
-<body>
-<a class="skip" href="#content">Skip to content</a>
-<div class="shell">
-<aside>
-<a class="brand" href="index.html"><img src="assets/peak.svg" alt="" width="34" height="34"><span>Peak OS <small>Documentation</small></span></a>
-<nav aria-label="Documentation"><ul><li><span>Project</span><ul><li><a href="index.html" aria-current="page">Overview</a></li><li><a href="getting-started.html">Getting started</a></li><li><a href="roadmap.html">Roadmap</a></li></ul></li><li><span>Development</span><ul><li><a href="architecture.html">Architecture</a></li><li><a href="development.html">Development</a></li><li><a href="security.html">Security</a></li><li><a href="design-system.html">Design system</a></li></ul></li><li><span>Reference</span><ul><li><a href="modules/wifi.html">Wi-Fi settings</a></li><li><a href="api/wifi.html">Wi-Fi API</a></li></ul></li></ul></nav>
-</aside>
-<main id="content">
-<header><h1>Peak OS documentation</h1></header>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Peak OS documentation · Peak OS</title>
+    <link rel="icon" href="assets/peak.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="assets/styles.css" />
+    <script src="assets/navigation.js" defer></script>
+  </head>
+  <body>
+    <a class="skip" href="#content">Skip to content</a>
+    <div class="shell">
+      <aside>
+        <a class="brand" href="index.html"
+          ><img src="assets/peak.svg" alt="" width="34" height="34" /><span
+            >Peak OS <small>Documentation</small></span
+          ></a
+        >
+        <nav aria-label="Documentation">
+          <ul>
+            <li>
+              <span>Project</span>
+              <ul>
+                <li><a href="index.html" aria-current="page">Overview</a></li>
+                <li><a href="getting-started.html">Getting started</a></li>
+                <li><a href="roadmap.html">Roadmap</a></li>
+              </ul>
+            </li>
+            <li>
+              <span>Development</span>
+              <ul>
+                <li><a href="architecture.html">Architecture</a></li>
+                <li><a href="development.html">Development</a></li>
+                <li><a href="security.html">Security</a></li>
+                <li><a href="design-system.html">Design system</a></li>
+              </ul>
+            </li>
+            <li>
+              <span>Reference</span>
+              <ul>
+                <li><a href="modules/wifi.html">Wi-Fi settings</a></li>
+                <li><a href="api/wifi.html">Wi-Fi API</a></li>
+              </ul>
+            </li>
+          </ul>
+        </nav>
+      </aside>
+      <main id="content">
+        <header><h1>Peak OS documentation</h1></header>
 
-<p class="intro">Peak OS is a Debian-based operating system designed around a customized Firefox browser and locally hosted system applications.</p>
-<h2>Current milestone</h2>
-<p>System Settings is the first application. Its Wi-Fi module runs against a simulated adapter through the <code>peakd</code> daemon. You can scan, connect, edit saved network preferences, and practice common recovery flows on Linux Mint.</p>
-<div class="links">
-  <a href="getting-started.html"><strong>Get started</strong><span>Install and run the simulator.</span></a>
-  <a href="modules/wifi.html"><strong>Try Wi-Fi settings</strong><span>Find demo passwords and scenarios.</span></a>
-  <a href="architecture.html"><strong>Explore the architecture</strong><span>Follow requests from the browser to the hardware boundary.</span></a>
-  <a href="api/wifi.html"><strong>Read the Wi-Fi API</strong><span>See the shared contract and examples.</span></a>
-</div>
-<h2>Project philosophy</h2>
-<ul>
-<li>Boot into the browser on a minimal Linux installation without a traditional desktop environment.</li>
-<li>Run essential applications and documentation locally and make them accessible offline.</li>
-<li>Keep system integration behind one narrow shared daemon, with application-specific permissions.</li>
-<li>Give system applications a consistent, accessible visual identity.</li>
-</ul>
-<p>See the <a href="roadmap.html">roadmap</a> for the current boundaries and the planned Debian integration.</p>
-
-</main>
-</div>
-</body>
+        <p class="intro">
+          Peak OS is a Debian-based operating system designed around a customized Firefox browser
+          and locally hosted system applications.
+        </p>
+        <h2>Current milestone</h2>
+        <p>
+          System Settings is the first application. Its Wi-Fi module runs against a simulated
+          adapter through the <code>peakd</code> daemon. You can scan, connect, edit saved network
+          preferences, and practice common recovery flows on Linux Mint.
+        </p>
+        <div class="links">
+          <a href="getting-started.html"
+            ><strong>Get started</strong><span>Install and run the simulator.</span></a
+          >
+          <a href="modules/wifi.html"
+            ><strong>Try Wi-Fi settings</strong><span>Find demo passwords and scenarios.</span></a
+          >
+          <a href="architecture.html"
+            ><strong>Explore the architecture</strong
+            ><span>Follow requests from the browser to the hardware boundary.</span></a
+          >
+          <a href="api/wifi.html"
+            ><strong>Read the Wi-Fi API</strong
+            ><span>See the shared contract and examples.</span></a
+          >
+        </div>
+        <h2>Project philosophy</h2>
+        <ul>
+          <li>
+            Boot into the browser on a minimal Linux installation without a traditional desktop
+            environment.
+          </li>
+          <li>
+            Run essential applications and documentation locally and make them accessible offline.
+          </li>
+          <li>
+            Keep system integration behind one narrow shared daemon, with application-specific
+            permissions.
+          </li>
+          <li>Give system applications a consistent, accessible visual identity.</li>
+        </ul>
+        <p>
+          See the <a href="roadmap.html">roadmap</a> for the current boundaries and the planned
+          Debian integration.
+        </p>
+      </main>
+    </div>
+  </body>
 </html>

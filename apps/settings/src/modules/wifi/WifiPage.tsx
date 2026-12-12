@@ -1,6 +1,21 @@
 import { useEffect, useState } from 'react';
-import { CircleAlert, CircleCheck, Info, LockKeyhole, RefreshCw, Wifi, WifiOff } from 'lucide-react';
-import { Button, LoadingIndicator, SettingsGroup, SettingsRow, Switch, WiFiSignalIcon } from '@peak-os/ui';
+import {
+  CircleAlert,
+  CircleCheck,
+  Info,
+  LockKeyhole,
+  RefreshCw,
+  Wifi,
+  WifiOff,
+} from 'lucide-react';
+import {
+  Button,
+  LoadingIndicator,
+  SettingsGroup,
+  SettingsRow,
+  Switch,
+  WiFiSignalIcon,
+} from '@peak-os/ui';
 import { errorMessages, securityNames, type Network } from '@peak-os/contracts';
 import { wifiApi, WifiApiError } from '../../services/wifi-api';
 import { DetailsDialog } from './components/DetailsDialog';
@@ -9,7 +24,12 @@ import { NetworkRow } from './components/NetworkRow';
 import { useWifi } from './hooks/useWifi';
 import styles from './WifiPage.module.css';
 
-type Selection = { networkId: string; ssid: string; security: Network['security']; kind: 'details' | 'join' };
+type Selection = {
+  networkId: string;
+  ssid: string;
+  security: Network['security'];
+  kind: 'details' | 'join';
+};
 type JoinAttempt = { id: string; instanceId: string };
 
 export function WifiPage({ query }: { query: string }) {
@@ -23,20 +43,41 @@ export function WifiPage({ query }: { query: string }) {
   const result = attempt && state?.recentOperations.find(({ id }) => id === attempt.id)?.result;
   const connection = state?.connection;
   const connecting = state?.operations.find(({ kind }) => kind === 'connect');
+  const joinOperation =
+    attempt && !result
+      ? attempt.id
+      : connecting?.networkId === selection?.networkId
+        ? connecting?.id
+        : undefined;
   const scanning = state?.scan.status === 'scanning';
   const online = status === 'online';
   const canManage = Boolean(online && state);
   const canConnect = Boolean(canManage && state?.enabled && !connecting);
   const selectedNetwork = state?.networks.find(({ id }) => id === selection?.networkId);
-  const selectedProfile = state?.profiles.find(({ networkId }) => networkId === selection?.networkId);
-  const selectedConnection = connection?.network.id === selection?.networkId ? connection ?? undefined : undefined;
+  const selectedProfile = state?.profiles.find(
+    ({ networkId }) => networkId === selection?.networkId,
+  );
+  const selectedConnection =
+    connection?.network.id === selection?.networkId ? (connection ?? undefined) : undefined;
   const term = query.trim().toLocaleLowerCase();
-  const categoryMatch = !term || ['wifi', 'wi-fi', 'wireless', 'network', 'networks'].some((name) => name.includes(term));
+  const categoryMatch =
+    !term ||
+    ['wifi', 'wi-fi', 'wireless', 'network', 'networks'].some((name) => name.includes(term));
   const matches = (name: string) => categoryMatch || name.toLocaleLowerCase().includes(term);
-  const known = state?.profiles.filter(({ networkId, ssid }) => networkId !== connection?.network.id && matches(ssid)) ?? [];
-  const available = state?.networks.filter(({ id, ssid }) => id !== connection?.network.id
-    && !state.profiles.some(({ networkId }) => networkId === id) && matches(ssid)) ?? [];
-  const hasResults = Boolean(known.length || available.length || (connection && matches(connection.network.ssid)));
+  const known =
+    state?.profiles.filter(
+      ({ networkId, ssid }) => networkId !== connection?.network.id && matches(ssid),
+    ) ?? [];
+  const available =
+    state?.networks.filter(
+      ({ id, ssid }) =>
+        id !== connection?.network.id &&
+        !state.profiles.some(({ networkId }) => networkId === id) &&
+        matches(ssid),
+    ) ?? [];
+  const hasResults = Boolean(
+    known.length || available.length || (connection && matches(connection.network.ssid)),
+  );
 
   useEffect(() => {
     if (result?.status === 'success' || result?.status === 'cancelled') {
@@ -48,7 +89,11 @@ export function WifiPage({ query }: { query: string }) {
     }
   }, [attempt, result, state]);
 
-  async function run<T>(action: () => Promise<T>, context: 'page' | 'dialog', done?: (value: T) => void) {
+  async function run<T>(
+    action: () => Promise<T>,
+    context: 'page' | 'dialog',
+    done?: (value: T) => void,
+  ) {
     const report = context === 'dialog' ? setDialogError : setPageError;
     setBusy(true);
     report(undefined);
@@ -70,130 +115,303 @@ export function WifiPage({ query }: { query: string }) {
   }
 
   function closeJoin() {
-    if (attempt && !result) {
-      void run(async () => {
-        try {
-          await wifiApi.cancel(attempt.id);
-        } catch (error) {
-          if (!(error instanceof WifiApiError) || error.code !== 'OPERATION_NOT_FOUND') throw error;
-        }
-      }, 'dialog', () => { select(undefined); setAttempt(undefined); });
+    if (online && joinOperation) {
+      void run(
+        async () => {
+          try {
+            await wifiApi.cancel(joinOperation);
+          } catch (error) {
+            if (!(error instanceof WifiApiError) || error.code !== 'OPERATION_NOT_FOUND')
+              throw error;
+          }
+        },
+        'dialog',
+        () => {
+          select(undefined);
+          setAttempt(undefined);
+        },
+      );
     } else {
       select(undefined);
       setAttempt(undefined);
     }
   }
 
-  const adapterMessage = state?.adapter === 'missing' ? 'No Wi-Fi adapter' : 'Wi-Fi disabled by hardware';
-  const controlNote = state?.adapter === 'missing' ? 'Check that your Wi-Fi adapter is connected.'
-    : state?.adapter === 'blocked' ? 'Use the hardware switch or wireless key to enable Wi-Fi.'
-      : state?.enabled ? 'Discover and connect to nearby networks.' : 'Turn on Wi-Fi to discover nearby networks.';
+  const adapterMessage =
+    state?.adapter === 'missing' ? 'No Wi-Fi adapter' : 'Wi-Fi disabled by hardware';
+  const controlNote =
+    state?.adapter === 'missing'
+      ? 'Check that your Wi-Fi adapter is connected.'
+      : state?.adapter === 'blocked'
+        ? 'Use the hardware switch or wireless key to enable Wi-Fi.'
+        : state?.enabled
+          ? 'Discover and connect to nearby networks.'
+          : 'Turn on Wi-Fi to discover nearby networks.';
 
   return (
     <div className={styles.page}>
       <header className={styles.heading}>
-        <span className={styles.featureIcon}><Wifi size={25} aria-hidden="true" /></span>
+        <span className={styles.featureIcon}>
+          <Wifi size={25} aria-hidden="true" />
+        </span>
         <h1 tabIndex={-1}>Wi-Fi</h1>
       </header>
 
       {status === 'unavailable' && (
         <div className={styles.notice} role="alert">
           <CircleAlert size={20} aria-hidden="true" />
-          <div><strong>Wi-Fi service unavailable</strong><p>Settings will retry automatically.</p></div>
+          <div>
+            <strong>Wi-Fi service unavailable</strong>
+            <p>Settings will retry automatically.</p>
+          </div>
           <Button onClick={retry}>Try again</Button>
         </div>
       )}
-      {!state && status === 'loading' && <div className={styles.empty}><LoadingIndicator label="Loading Wi-Fi settings…" /></div>}
-      {pageError && <p className={styles.errorText} role="alert">{pageError}</p>}
+      {!state && status === 'loading' && (
+        <div className={styles.empty}>
+          <LoadingIndicator label="Loading Wi-Fi settings…" />
+        </div>
+      )}
+      {pageError && (
+        <p className={styles.errorText} role="alert">
+          {pageError}
+        </p>
+      )}
 
-      {state && <>
-        <SettingsGroup>
-          <SettingsRow className={styles.radio}>
-            <span className={styles.radioIcon}>{state.enabled ? <Wifi size={21} aria-hidden="true" /> : <WifiOff size={21} aria-hidden="true" />}</span>
-            <div className={styles.flexText}><strong>Wi-Fi</strong><p>{controlNote}</p></div>
-            <Switch label="Wi-Fi" checked={state.enabled} disabled={!canManage || state.adapter !== 'available' || busy}
-              onCheckedChange={(enabled) => { void run(() => wifiApi.setEnabled(enabled), 'page'); }} />
-          </SettingsRow>
-        </SettingsGroup>
-
-        {state.adapter !== 'available' ? (
-          <div className={styles.notice} role="status"><CircleAlert size={20} aria-hidden="true" /><strong>{adapterMessage}</strong></div>
-        ) : !state.enabled ? (
-          <div className={styles.empty} role="status"><WifiOff size={22} aria-hidden="true" /> Wi-Fi is off</div>
-        ) : <>
-          {(!connection || matches(connection.network.ssid)) &&
-            <SettingsGroup title="Current network">
-              {connection ? (
-                <SettingsRow className={styles.current}>
-                  <span className={styles.currentIcon}><WiFiSignalIcon signal={connection.network.signal} size={21} /></span>
-                  <div className={styles.flexText}>
-                    <strong dir="auto">{connection.network.ssid}</strong>
-                    <p>{securityNames[connection.network.security]}{connection.network.security !== 'open' && <LockKeyhole size={12} aria-hidden="true" />}</p>
-                  </div>
-                  <span className={styles.connected}><CircleCheck size={15} aria-hidden="true" /> Connected</span>
-                  <Button variant="ghost" iconOnly aria-label={`Details for ${connection.network.ssid}`}
-                    onClick={() => show(connection.network, 'details')}><Info size={19} aria-hidden="true" /></Button>
-                  {connection.connectivity !== 'internet' && <p className={styles.connectivity} role="status">
-                    {connection.connectivity === 'limited' ? 'Connected without internet access' : 'Captive portal detected. This simulated network requires sign-in.'}
-                  </p>}
-                </SettingsRow>
-              ) : <SettingsRow className={styles.muted}><WifiOff size={19} aria-hidden="true" /> Not connected</SettingsRow>}
-              {connecting && selection?.kind !== 'join' && (
-                <SettingsRow>
-                  <div className={styles.flexText}><LoadingIndicator label={`Connecting to ${state.networks.find(({ id }) => id === connecting.networkId)?.ssid ?? 'saved network'}…`} /></div>
-                  <Button variant="ghost" disabled={!canManage || busy} onClick={() => {
-                    void run(() => wifiApi.cancel(connecting.id), 'page');
-                  }}>Cancel connection</Button>
-                </SettingsRow>
-              )}
-            </SettingsGroup>}
-
-          {known.length > 0 && <SettingsGroup title="Known networks">
-            {known.map((profile) => <NetworkRow key={profile.uuid} profile={profile}
-              network={state.networks.find(({ id }) => id === profile.networkId)}
-              onDetails={() => show({ id: profile.networkId, ssid: profile.ssid, security: profile.security }, 'details')} />)}
-          </SettingsGroup>}
-
-          <SettingsGroup title="Other networks" action={
-            <Button className={styles.scanButton} variant="ghost" disabled={!canManage || scanning || busy}
-              onClick={() => { void run(wifiApi.scan, 'page'); }}>
-              {scanning ? <LoadingIndicator label="Scanning…" /> : <><RefreshCw size={16} aria-hidden="true" /> Refresh</>}
-            </Button>
-          }>
-            {available.length ? available.map((network) => <NetworkRow key={network.id} network={network}
-              locked={!canConnect || busy} onDetails={() => show(network, 'details')} onJoin={() => show(network, 'join')} />)
-              : <SettingsRow className={styles.muted}>{scanning ? 'Looking for nearby networks…'
-                : !categoryMatch && !hasResults ? 'No networks match your search.' : 'No other networks available.'}</SettingsRow>}
+      {state && (
+        <>
+          <SettingsGroup>
+            <SettingsRow className={styles.radio}>
+              <span className={styles.radioIcon}>
+                {state.enabled ? (
+                  <Wifi size={21} aria-hidden="true" />
+                ) : (
+                  <WifiOff size={21} aria-hidden="true" />
+                )}
+              </span>
+              <div className={styles.flexText}>
+                <strong>Wi-Fi</strong>
+                <p>{controlNote}</p>
+              </div>
+              <Switch
+                label="Wi-Fi"
+                checked={state.enabled}
+                disabled={!canManage || state.adapter !== 'available' || busy}
+                onCheckedChange={(enabled) => {
+                  void run(() => wifiApi.setEnabled(enabled), 'page');
+                }}
+              />
+            </SettingsRow>
           </SettingsGroup>
-        </>}
-      </>}
+
+          {state.adapter !== 'available' ? (
+            <div className={styles.notice} role="status">
+              <CircleAlert size={20} aria-hidden="true" />
+              <strong>{adapterMessage}</strong>
+            </div>
+          ) : !state.enabled ? (
+            <div className={styles.empty} role="status">
+              <WifiOff size={22} aria-hidden="true" /> Wi-Fi is off
+            </div>
+          ) : (
+            <>
+              {(!connection || matches(connection.network.ssid)) && (
+                <SettingsGroup title="Current network">
+                  {connection ? (
+                    <SettingsRow className={styles.current}>
+                      <span className={styles.currentIcon}>
+                        <WiFiSignalIcon signal={connection.network.signal} size={21} />
+                      </span>
+                      <div className={styles.flexText}>
+                        <strong dir="auto">{connection.network.ssid}</strong>
+                        <p>
+                          {securityNames[connection.network.security]}
+                          {connection.network.security !== 'open' && (
+                            <LockKeyhole size={12} aria-hidden="true" />
+                          )}
+                        </p>
+                      </div>
+                      <span className={styles.connected}>
+                        <CircleCheck size={15} aria-hidden="true" /> Connected
+                      </span>
+                      <Button
+                        variant="ghost"
+                        iconOnly
+                        aria-label={`Details for ${connection.network.ssid}`}
+                        onClick={() => show(connection.network, 'details')}
+                      >
+                        <Info size={19} aria-hidden="true" />
+                      </Button>
+                      {connection.connectivity !== 'internet' && (
+                        <p className={styles.connectivity} role="status">
+                          {connection.connectivity === 'limited'
+                            ? 'Connected without internet access'
+                            : 'Captive portal detected. This simulated network requires sign-in.'}
+                        </p>
+                      )}
+                    </SettingsRow>
+                  ) : (
+                    <SettingsRow className={styles.muted}>
+                      <WifiOff size={19} aria-hidden="true" /> Not connected
+                    </SettingsRow>
+                  )}
+                  {connecting && selection?.kind !== 'join' && (
+                    <SettingsRow>
+                      <div className={styles.flexText}>
+                        <LoadingIndicator
+                          label={`Connecting to ${state.networks.find(({ id }) => id === connecting.networkId)?.ssid ?? 'saved network'}…`}
+                        />
+                      </div>
+                      <Button
+                        variant="ghost"
+                        disabled={!canManage || busy}
+                        onClick={() => {
+                          void run(() => wifiApi.cancel(connecting.id), 'page');
+                        }}
+                      >
+                        Cancel connection
+                      </Button>
+                    </SettingsRow>
+                  )}
+                </SettingsGroup>
+              )}
+
+              {known.length > 0 && (
+                <SettingsGroup title="Known networks">
+                  {known.map((profile) => (
+                    <NetworkRow
+                      key={profile.uuid}
+                      profile={profile}
+                      network={state.networks.find(({ id }) => id === profile.networkId)}
+                      onDetails={() =>
+                        show(
+                          { id: profile.networkId, ssid: profile.ssid, security: profile.security },
+                          'details',
+                        )
+                      }
+                    />
+                  ))}
+                </SettingsGroup>
+              )}
+
+              <span className={styles.screenReader} role="status">
+                {scanning ? 'Scanning for Wi-Fi networks.' : ''}
+              </span>
+              <SettingsGroup
+                title="Other networks"
+                action={
+                  <Button
+                    className={styles.scanButton}
+                    variant="ghost"
+                    disabled={!canManage || scanning || busy}
+                    onClick={() => {
+                      void run(wifiApi.scan, 'page');
+                    }}
+                  >
+                    {scanning ? (
+                      <>
+                        <LoadingIndicator /> Scanning…
+                      </>
+                    ) : (
+                      <>
+                        <RefreshCw size={16} aria-hidden="true" /> Refresh
+                      </>
+                    )}
+                  </Button>
+                }
+              >
+                {available.length ? (
+                  available.map((network) => (
+                    <NetworkRow
+                      key={network.id}
+                      network={network}
+                      locked={!canConnect || busy}
+                      onDetails={() => show(network, 'details')}
+                      onJoin={() => show(network, 'join')}
+                    />
+                  ))
+                ) : (
+                  <SettingsRow className={styles.muted}>
+                    {scanning
+                      ? 'Looking for nearby networks…'
+                      : !categoryMatch && !hasResults
+                        ? 'No networks match your search.'
+                        : 'No other networks available.'}
+                  </SettingsRow>
+                )}
+              </SettingsGroup>
+            </>
+          )}
+        </>
+      )}
 
       {selection?.kind === 'join' && (
-        <JoinDialog key={selection.networkId} network={selectedNetwork ?? {
-          id: selection.networkId, ssid: selection.ssid, security: selection.security, signal: 0,
-        }} profile={selectedProfile} busy={busy} pending={Boolean(attempt && !result)} result={result} error={dialogError}
-          onClose={closeJoin} onSubmit={(password, autoConnect) => {
+        <JoinDialog
+          key={selection.networkId}
+          network={
+            selectedNetwork ?? {
+              id: selection.networkId,
+              ssid: selection.ssid,
+              security: selection.security,
+              signal: 0,
+            }
+          }
+          profile={selectedProfile}
+          busy={busy}
+          pending={Boolean(online && joinOperation)}
+          result={result}
+          error={dialogError}
+          onClose={closeJoin}
+          onSubmit={(password, autoConnect) => {
             if (!state || !canConnect) {
-              setDialogError(online ? 'Wi-Fi is busy or turned off.' : 'Wi-Fi service unavailable.');
+              setDialogError(
+                online ? 'Wi-Fi is busy or turned off.' : 'Wi-Fi service unavailable.',
+              );
               return;
             }
             setAttempt(undefined);
-            void run(() => wifiApi.connect({ networkId: selection.networkId, password, autoConnect }), 'dialog',
-              ({ operationId }) => setAttempt({ id: operationId, instanceId: state.instanceId }));
-          }} />
+            void run(
+              () => wifiApi.connect({ networkId: selection.networkId, password, autoConnect }),
+              'dialog',
+              ({ operationId }) => setAttempt({ id: operationId, instanceId: state.instanceId }),
+            );
+          }}
+        />
       )}
       {selection?.kind === 'details' && (
-        <DetailsDialog key={selection.networkId} displayNetwork={selection} network={selectedNetwork} profile={selectedProfile}
-          connection={selectedConnection} canConnect={canConnect} canManage={canManage} busy={busy}
-          error={dialogError} onClose={() => select(undefined)}
-          onJoin={() => { if (selectedNetwork) show(selectedNetwork, 'join'); }}
-          onDisconnect={() => { void run(wifiApi.disconnect, 'dialog'); }}
+        <DetailsDialog
+          key={selection.networkId}
+          displayNetwork={selection}
+          network={selectedNetwork}
+          profile={selectedProfile}
+          connection={selectedConnection}
+          canConnect={canConnect}
+          canManage={canManage}
+          busy={busy}
+          error={dialogError}
+          onClose={() => select(undefined)}
+          onJoin={() => {
+            if (selectedNetwork) show(selectedNetwork, 'join');
+          }}
+          onDisconnect={() => {
+            void run(wifiApi.disconnect, 'dialog');
+          }}
           onForget={() => {
-            if (selectedProfile) void run(() => wifiApi.forget(selectedProfile.uuid), 'dialog', () => select(undefined));
+            if (selectedProfile)
+              void run(
+                () => wifiApi.forget(selectedProfile.uuid),
+                'dialog',
+                () => select(undefined),
+              );
           }}
           onAutomatic={(autoConnect) => {
-            if (selectedProfile) void run(() => wifiApi.updateProfile(selectedProfile.uuid, { autoConnect }), 'dialog');
-          }} />
+            if (selectedProfile)
+              void run(
+                () => wifiApi.updateProfile(selectedProfile.uuid, { autoConnect }),
+                'dialog',
+              );
+          }}
+        />
       )}
     </div>
   );

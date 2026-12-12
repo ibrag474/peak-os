@@ -3,6 +3,7 @@
     "target": "ES2023",
     "lib": ["ES2023"],
     "strict": true,
+    "noEmitOnError": true,
     "noUncheckedIndexedAccess": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
