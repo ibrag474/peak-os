@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Security · Peak OS</title>
+<link rel="icon" href="assets/peak.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/styles.css">
+<script src="assets/navigation.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<div class="shell">
+<aside>
+<a class="brand" href="index.html"><img src="assets/peak.svg" alt="" width="34" height="34"><span>Peak OS <small>Documentation</small></span></a>
+<nav aria-label="Documentation"><ul><li><span>Project</span><ul><li><a href="index.html">Overview</a></li><li><a href="getting-started.html">Getting started</a></li><li><a href="roadmap.html">Roadmap</a></li></ul></li><li><span>Development</span><ul><li><a href="architecture.html">Architecture</a></li><li><a href="development.html">Development</a></li><li><a href="security.html" aria-current="page">Security</a></li><li><a href="design-system.html">Design system</a></li></ul></li><li><span>Reference</span><ul><li><a href="modules/wifi.html">Wi-Fi settings</a></li><li><a href="api/wifi.html">Wi-Fi API</a></li></ul></li></ul></nav>
+</aside>
+<main id="content">
+<header><h1>Security</h1></header>
+
+<p class="intro">Peak OS expects ordinary internet sites and system applications to share a browser. The daemon checks the request boundary before granting access to Wi-Fi commands.</p>
+<h2>Browser and daemon boundary</h2>
+<ul>
+<li>peakd listens on IPv4 loopback, refuses root execution, and validates the HTTP Host against its local origin allowlist.</li>
+<li>A same-origin bootstrap issues an opaque, expiring <code>HttpOnly</code>, <code>SameSite=Strict</code> cookie for <code>/api/v1</code>. Wi-Fi reads and writes require an authorized session.</li>
+<li>Writes also require the matching <code>Origin</code> and the <code>X-Peak-App: settings</code> header. Fetch metadata rejects cross-site API requests when the browser supplies it. The daemon does not grant CORS access.</li>
+<li>CSP, frame denial, same-origin resource policies, and content-sniffing protection help keep remote websites from embedding or reading local system responses.</li>
+<li>Settings receives <code>wifi:read</code> and <code>wifi:manage</code> permissions. A future status application can be provisioned with a narrower scope.</li>
+</ul>
+<h2>Credential handling</h2>
+<p>The password is sent only in a JSON body. The browser clears its password field on submit or when the dialog is dismissed. The daemon disables request logging, returns generic validation messages, and excludes secrets from snapshots and events. The simulator validates against fictional fixtures. NetworkManager will own credential persistence for real hardware.</p>
+<h2>Threat model and known limitations</h2>
+<p>The guards target hostile internet sites, cross-site requests, DNS rebinding, framing, and untrusted scan data. The simulated session permits callers who can prove access to the local Settings origin. It cannot identify an OS user or distinguish trusted from hostile local processes that can send their own HTTP headers. All pages on the same origin share browser authority, so any future page receiving a new permission scope needs an authenticated identity boundary.</p>
+<p>The HTTP service uses plain loopback HTTP. Before introducing real Wi-Fi changes, establish an authenticated local session and check application-scoped permissions. Use narrowly scoped Polkit actions for required D-Bus calls. The current service has no shell or generic D-Bus endpoints.</p>
+
+</main>
+</div>
+</body>
+</html>

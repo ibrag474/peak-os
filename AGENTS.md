@@ -1,0 +1,65 @@
+# Peak OS development instructions
+
+Peak OS targets a minimal Debian installation that boots into customized
+Firefox without a traditional desktop environment. Develop on Linux Mint
+using Firefox, Node.js 26 LTS, npm, and Git. Essential applications and Help
+must work offline.
+
+## Project boundaries
+
+- `apps/settings` contains React feature modules, CSS Modules, and a typed API
+  client. Keep Linux commands, paths, D-Bus, and hardware code out of the frontend.
+- `services/peakd` is the unprivileged Fastify daemon. Keep request validation,
+  authorization, event delivery, static serving, and hardware providers separate.
+  Serve installed assets and versioned REST and SSE endpoints on loopback port 3800.
+- `packages/contracts` owns the Zod schemas, inferred API types, and error codes.
+  Keep both ends synchronized with the shared contract.
+- `packages/ui` owns shared tokens and reusable React, Radix, and Lucide UI.
+  Keep application logic in the owning feature.
+- `docs` owns substantive documentation. `tests/e2e` exercises the compiled
+  application in Firefox. `packaging/debian` is reserved for packaging.
+
+## Implementation and design
+
+- Use strict TypeScript, named functions where they clarify intent, and small
+  modules grouped by responsibility. Use PascalCase for React components,
+  kebab-case for folders, and role-based daemon file names such as
+  `wifi.routes.ts`. Preserve existing contracts when extending behavior.
+- Keep dependencies minimal. Use npm workspaces and track the npm lockfile.
+  Avoid framework or infrastructure changes without a concrete requirement.
+- Use theme tokens and system fonts. Preserve semantic HTML, accessible
+  labels, keyboard navigation, visible focus, reduced motion, 44 px app touch
+  targets, and layouts for desktop, tablet, and narrow screens.
+- Implement hardware access behind typed providers. Fail visibly when a
+  configured provider cannot start. Keep NetworkManager on system D-Bus
+  and use scoped Polkit authorization for future real mutations.
+
+## Workflow
+
+- Use `npm install` and `npm run dev` for the mock stack. Use `npm run build`
+  and `npm run start` for the compiled stack. `npm run dev:system` is reserved.
+- Run relevant `npm run typecheck`, `npm run lint`, `npm run test`, and
+  `npm run test:e2e` checks before finishing. Run `npm run format` as needed.
+  Keep tests deterministic and independent of real hardware.
+- Update the semantic HTML documentation for features, architecture, and API
+  changes. Use relative links, local assets, and static navigation that works
+  from the filesystem without JavaScript. Keep the README short.
+- Keep changes focused. Review Git status and diffs and use conventional,
+  meaningful commits. Preserve user files and history. Get explicit permission
+  before publishing or pushing. Never invent Git identity or commit secrets.
+
+## Security
+
+Treat websites and observed network data as untrusted. Keep loopback Host
+and Origin checks, session permissions, CSRF defenses, and frame restrictions.
+Validate requests, sanitize responses, and keep passwords out of logs, URLs,
+browser storage, and events. Require authenticated local sessions and scoped
+application permissions before enabling real hardware mutations. Modify host
+configuration only when the task specifically requires it and authorization
+is available.
+
+## Milestones
+
+0.1 establishes the monorepo, daemon, Settings layout, and offline Help.
+0.2 implements simulated Wi-Fi. 0.3 adds a read-only NetworkManager provider and
+real scanning on Linux Mint. See `docs/roadmap.html` for later milestones.

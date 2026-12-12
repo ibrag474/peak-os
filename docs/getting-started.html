@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Getting started · Peak OS</title>
+<link rel="icon" href="assets/peak.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/styles.css">
+<script src="assets/navigation.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<div class="shell">
+<aside>
+<a class="brand" href="index.html"><img src="assets/peak.svg" alt="" width="34" height="34"><span>Peak OS <small>Documentation</small></span></a>
+<nav aria-label="Documentation"><ul><li><span>Project</span><ul><li><a href="index.html">Overview</a></li><li><a href="getting-started.html" aria-current="page">Getting started</a></li><li><a href="roadmap.html">Roadmap</a></li></ul></li><li><span>Development</span><ul><li><a href="architecture.html">Architecture</a></li><li><a href="development.html">Development</a></li><li><a href="security.html">Security</a></li><li><a href="design-system.html">Design system</a></li></ul></li><li><span>Reference</span><ul><li><a href="modules/wifi.html">Wi-Fi settings</a></li><li><a href="api/wifi.html">Wi-Fi API</a></li></ul></li></ul></nav>
+</aside>
+<main id="content">
+<header><h1>Getting started</h1></header>
+
+<p class="intro">Run System Settings on Linux Mint with Firefox and a local simulation of Wi-Fi hardware.</p>
+<h2 id="prerequisites">Prerequisites</h2>
+<ul><li>Node.js 26 LTS, with <code>26.15.0</code> pinned in <code>.nvmrc</code></li><li>npm and Git</li><li>Firefox for the interactive app and Playwright's Firefox build for automated browser tests</li></ul>
+<h2>Install and run</h2>
+<p>From the repository root, select the pinned version using your Node version manager, then install dependencies and start both development processes.</p>
+<pre><code>npm install
+npm run dev</code></pre>
+<p>In Firefox, open <code>http://127.0.0.1:5173/</code> for Settings or <code>http://127.0.0.1:5173/docs/</code> for documentation through the development proxy. Select <strong>Common Ground</strong>, try an incorrect password, then retry with <code>common-demo-24</code>.</p>
+<h2>Run the compiled app</h2>
+<pre><code>npm run build
+npm run start</code></pre>
+<p>Open <code>http://127.0.0.1:3800/</code> or visit <code>http://127.0.0.1:3800/docs/</code>. Run peakd as your regular user. The compiled runtime starts with the demo fixture.</p>
+<h2>Work offline</h2>
+<p>Once dependencies are installed and the app is built, Settings and the simulated service work without internet access. You can also open <code>docs/index.html</code> directly in Firefox. Every documentation page includes its own navigation.</p>
+<h2>Troubleshooting</h2>
+<dl>
+<dt>Address already in use</dt><dd>Stop the development or compiled process that occupies port 3800. The Vite server also requires port 5173.</dd>
+<dt>Wi-Fi service unavailable</dt><dd>Check the terminal for peakd startup errors. Start the matching development or compiled command and use <strong>Try again</strong>.</dd>
+<dt>Browser automation reports a missing executable</dt><dd>Run <code>npx playwright install firefox</code> in an environment that can download the browser.</dd>
+<dt>Fictional network changes disappeared</dt><dd>The simulated state and session are in memory. Restarting peakd restores the selected fixture.</dd>
+</dl>
+
+</main>
+</div>
+</body>
+</html>

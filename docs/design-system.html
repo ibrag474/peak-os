@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Design system · Peak OS</title>
+<link rel="icon" href="assets/peak.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/styles.css">
+<script src="assets/navigation.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<div class="shell">
+<aside>
+<a class="brand" href="index.html"><img src="assets/peak.svg" alt="" width="34" height="34"><span>Peak OS <small>Documentation</small></span></a>
+<nav aria-label="Documentation"><ul><li><span>Project</span><ul><li><a href="index.html">Overview</a></li><li><a href="getting-started.html">Getting started</a></li><li><a href="roadmap.html">Roadmap</a></li></ul></li><li><span>Development</span><ul><li><a href="architecture.html">Architecture</a></li><li><a href="development.html">Development</a></li><li><a href="security.html">Security</a></li><li><a href="design-system.html" aria-current="page">Design system</a></li></ul></li><li><span>Reference</span><ul><li><a href="modules/wifi.html">Wi-Fi settings</a></li><li><a href="api/wifi.html">Wi-Fi API</a></li></ul></li></ul></nav>
+</aside>
+<main id="content">
+<header><h1>Design system</h1></header>
+
+<p class="intro">Peak OS uses a compact Settings layout, grouped rows, clear controls, and a blue accent across applications and Help.</p>
+<h2>Color and themes</h2>
+<p>Pages follow <code>prefers-color-scheme</code>. Use the semantic token for its role so each component inherits the right palette.</p>
+<table><thead><tr><th scope="col">Token</th><th scope="col">Light</th><th scope="col">Dark</th></tr></thead><tbody>
+<tr><td><code>--canvas</code></td><td>#f7f8fb</td><td>#151a24</td></tr><tr><td><code>--surface</code></td><td>#ffffff</td><td>#202735</td></tr>
+<tr><td><code>--text</code></td><td>#192437</td><td>#eef2fa</td></tr><tr><td><code>--accent</code></td><td>#145ac8</td><td>#96bdff</td></tr>
+</tbody></table>
+<h2>Typography, space, and motion</h2>
+<p>Use system sans-serif fonts for interface text and system monospace fonts for code and identifiers. Shared spacing tokens cover 4, 8, 12, 16, 24, and 32 pixels. Shared variables also define border colors, radii, focus outlines, and a 150 ms transition. Honor <code>prefers-reduced-motion</code>.</p>
+<h2>Shared components</h2>
+<ul>
+<li><strong>Button, Switch, TextInput, PasswordInput</strong> provide labeled, keyboard-operable controls.</li>
+<li><strong>Dialog</strong> provides a modal focus boundary and restores focus after dismissal.</li>
+<li><strong>SettingsGroup, SettingsRow, SidebarItem</strong> provide reusable settings hierarchy and navigation.</li>
+<li><strong>LoadingIndicator, WiFiSignalIcon</strong> present operation progress and signal strength.</li>
+</ul>
+<h2>Accessibility</h2>
+<p>Use 44-pixel interactive targets in apps, visible focus, semantic headings, explicit form labels, and live status messages for asynchronous operations. Provide text for statuses that are also represented by color or icons. Test both panes, narrow-screen navigation, reduced motion, and keyboard focus order.</p>
+
+</main>
+</div>
+</body>
+</html>
