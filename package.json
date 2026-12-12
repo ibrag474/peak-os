@@ -1,0 +1,35 @@
+{
+  "name": "peak-os",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": "^26.15.0" },
+  "workspaces": ["apps/*", "services/*", "packages/*"],
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "dev:system": "node scripts/system-unavailable.mjs",
+    "build": "npm run build -w @peak-os/contracts && npm run build -w @peak-os/settings && npm run build -w @peak-os/peakd",
+    "start": "node services/peakd/dist/server.js",
+    "lint": "eslint .",
+    "typecheck": "tsc -p packages/contracts --noEmit && tsc -p packages/ui --noEmit && tsc -p services/peakd/tsconfig.check.json && tsc -p apps/settings --noEmit && tsc -p tests/e2e --noEmit",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "format": "prettier --write ."
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.0",
+    "@playwright/test": "^1.57.0",
+    "@testing-library/jest-dom": "^6.9.0",
+    "@testing-library/react": "^16.3.0",
+    "@testing-library/user-event": "^14.6.1",
+    "@types/node": "^26.0.0",
+    "eslint": "^9.39.0",
+    "eslint-plugin-react-hooks": "^5.2.0",
+    "globals": "^16.5.0",
+    "jsdom": "^26.1.0",
+    "prettier": "^3.8.5",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.50.0",
+    "vitest": "^4.1.0"
+  }
+}
