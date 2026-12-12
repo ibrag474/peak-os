@@ -98,9 +98,12 @@ export function WifiPage({ query }: { query: string }) {
       ? (connection ?? undefined)
       : undefined;
   const selectedNetwork = state?.networks.find(({ id }) => id === selection?.networkId);
-  const selectedProfile = state?.profiles.find(
-    ({ uuid }) => uuid === (selection?.profileId ?? selectedConnection?.profileId),
+  const profileId = selection?.profileId ?? selectedConnection?.profileId;
+  // A connection started outside Settings may have no managed profile UUID.
+  const matchingProfiles = state?.profiles.filter(({ uuid, networkId }) =>
+    profileId ? uuid === profileId : networkId === selectedConnection?.network.id,
   );
+  const selectedProfile = matchingProfiles?.length === 1 ? matchingProfiles[0] : undefined;
   const term = query.trim().toLocaleLowerCase();
   const categoryMatch =
     !term ||
@@ -479,7 +482,7 @@ export function WifiPage({ query }: { query: string }) {
       )}
       {selection?.kind === 'details' && (
         <DetailsDialog
-          key={selection.networkId}
+          key={selectedProfile?.uuid ?? selection.networkId}
           displayNetwork={selection}
           network={selectedNetwork}
           profile={selectedProfile}

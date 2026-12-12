@@ -52,7 +52,11 @@ export function DetailsDialog({
     return (
       <Dialog
         title={`Forget ${displayNetwork.ssid}?`}
-        description="Peak OS will remove the saved profile and disconnect if this network is active."
+        description={
+          connection && !connection.profileId
+            ? 'Peak OS will remove the saved profile. The current connection will stay active.'
+            : 'Peak OS will remove the saved profile and disconnect if this network is active.'
+        }
         onClose={() => setConfirm(false)}
         dismissible={!busy}
       >

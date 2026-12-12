@@ -308,6 +308,47 @@ describe('Wi-Fi dialogs', () => {
     expect(close).toHaveBeenCalledOnce();
   });
 
+  it('forgets the unique saved profile from current network details without an active UUID', async () => {
+    const saved = {
+      uuid: 'c2dcdb18-54e5-436b-9352-19f748422083',
+      networkId: network.id,
+      ssid: network.ssid,
+      security: network.security,
+      autoConnect: false,
+    };
+    stream.status = 'online';
+    stream.state = {
+      ...fixture,
+      provider: 'network-manager',
+      canDisconnect: false,
+      connection: {
+        network,
+        profileId: null,
+        connectivity: 'internet',
+        ipAddress: null,
+        macAddress: null,
+      },
+      profiles: [saved],
+    };
+    const user = userEvent.setup();
+    const { rerender } = render(<WifiPage query="" />);
+    await user.click(screen.getByRole('button', { name: 'Details for Cedar House' }));
+    await user.click(screen.getByRole('button', { name: 'Forget network…' }));
+    expect(wifiApi.forget).not.toHaveBeenCalled();
+
+    const duplicate = { ...saved, uuid: fixture.instanceId };
+    stream.state = { ...stream.state, profiles: [saved, duplicate] };
+    rerender(<WifiPage query="" />);
+    expect(screen.queryByRole('button', { name: /Forget network/ })).not.toBeInTheDocument();
+
+    stream.state = { ...stream.state, profiles: [saved] };
+    rerender(<WifiPage query="" />);
+    await user.click(screen.getByRole('button', { name: 'Forget network…' }));
+    await user.click(screen.getByRole('button', { name: 'Forget network' }));
+    expect(wifiApi.forget).toHaveBeenCalledWith(saved.uuid);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
   it('displays details and asks for confirmation before forgetting', async () => {
     const profile = {
       uuid: 'fad81593-be6b-4799-ba6e-1acf1fed8d0d',
