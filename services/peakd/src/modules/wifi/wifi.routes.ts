@@ -25,6 +25,8 @@ export function registerWifiRoutes(
   const write = requirePermission('wifi:manage');
   const join = requirePermission('wifi:connect');
   const profiles = requirePermission('wifi:profiles');
+  const { provider, canManageProfiles } = wifi.state();
+  const savesOnJoin = provider === 'network-manager' && canManageProfiles;
   app.addHook('preClose', async () => events.close());
 
   function validateEmpty(request: FastifyRequest) {
@@ -55,7 +57,11 @@ export function registerWifiRoutes(
   app.post(WIFI_API + '/connect', async (request, reply) => {
     await join(request);
     input(emptyRequest, request.query);
-    return reply.code(202).send(wifi.connect(input(connectRequest, request.body)));
+    const connection = input(connectRequest, request.body);
+    if (savesOnJoin && !connection.profileId) {
+      await profiles(request);
+    }
+    return reply.code(202).send(wifi.connect(connection));
   });
   app.delete(WIFI_API + '/operations/:id', async (request) => {
     await join(request);

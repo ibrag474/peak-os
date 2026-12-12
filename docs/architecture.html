@@ -167,7 +167,9 @@
           checks the selected access point's raw SSID and security flags against the live device,
           requests a volatile activation, and watches the returned active connection. The helper
           keeps its private bus client open for the duration of the connection. NetworkManager
-          removes the volatile profile on disconnect.
+          removes a volatile profile on disconnect. In saved-network mode peakd persists the profile
+          after observing the active connection with the matching UUID. A save failure produces an
+          operation warning while the connection stays active.
         </p>
         <p>
           Saved-network mode lists the launching user's persistent private profiles using

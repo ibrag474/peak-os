@@ -66,8 +66,9 @@
           can read state, subscribe to events, and start scans. Connect, cancel, and disconnect
           require <code>wifi:connect</code> from the simulator or either opt-in live connection
           mode. Saved-network writes require <code>wifi:profiles</code>. The simulator and
-          saved-network mode grant this scope. Radio changes require <code>wifi:manage</code>,
-          available in the simulator.
+          saved-network mode grant this scope. Connecting to a new network in saved-network mode
+          requires both scopes. Radio changes require <code>wifi:manage</code>, available in the
+          simulator.
         </p>
         <table>
           <thead>
@@ -102,9 +103,10 @@
               <td><code>POST /connect</code></td>
               <td>
                 String <code>networkId</code>, optional 1–128 character <code>password</code> and
-                boolean <code>autoConnect</code>. For live temporary connections omit
+                boolean <code>autoConnect</code>. For live connections omit
                 <code>autoConnect</code> or pass <code>false</code>. To use a saved profile, pass
-                its <code>profileId</code> UUID and omit the password.
+                its <code>profileId</code> UUID and omit the password. Saved-network mode saves a
+                new profile automatically after the join succeeds.
               </td>
               <td>202 operation ID</td>
             </tr>
@@ -121,8 +123,8 @@
             <tr>
               <td><code>POST /profiles</code></td>
               <td>
-                String <code>networkId</code> for the current temporary connection in saved-network
-                mode
+                String <code>networkId</code> for the current connection in saved-network mode.
+                Supports retrying a failed save and returns the current snapshot if already saved.
               </td>
               <td>200 snapshot</td>
             </tr>
@@ -178,8 +180,8 @@
           <code>unknown</code>. Address fields can be null when unavailable. Saved-network mode
           lists eligible private profiles and can associate the active connection with its UUID.
           <code>canManageProfiles</code> indicates permission to manage profiles, and
-          <code>canRememberConnection</code> applies to the eligible temporary connection. Use the
-          other capability flags to determine which controls to show.
+          <code>canRememberConnection</code> indicates an active connection eligible for a save
+          retry. Use the other capability flags to determine which controls to show.
           <code>providerAvailable</code> distinguishes live data from the most recent snapshot.
           Adapter values are <code>available</code>, <code>missing</code>, and <code>blocked</code>.
           Definitions live in <code>packages/contracts/src/index.ts</code>.
@@ -196,6 +198,12 @@ data: {"instanceId":"4bf591e3-627e-4d35-a35f-2ce25f2ee07e","revision":9}
           <code>operations</code>, then read its result in <code>recentOperations</code> (up to 12)
           as <code>success</code>, <code>cancelled</code>, or <code>failed</code> with a code. After
           a request timeout, refresh the snapshot before resubmitting.
+        </p>
+        <p>
+          In saved-network mode a confirmed new connection enters <code>phase: "saving"</code> while
+          NetworkManager stores the profile. Cancellation returns <code>CONFLICT</code> during this
+          phase. If saving fails, the connection result is <code>success</code> with the warning
+          <code>PROFILE_SAVE_FAILED</code>. Existing saved profiles are reused by UUID.
         </p>
         <h2>Error codes</h2>
         <pre><code>{

@@ -26,7 +26,6 @@ export function DetailsDialog({
   onJoin,
   onDisconnect,
   onForget,
-  onRemember,
   onAutomatic,
 }: {
   network?: Network;
@@ -44,7 +43,6 @@ export function DetailsDialog({
   onJoin: () => void;
   onDisconnect: () => void;
   onForget: () => void;
-  onRemember?: () => void;
   onAutomatic: (automatic: boolean) => void;
 }) {
   const [confirm, setConfirm] = useState(false);
@@ -129,11 +127,6 @@ export function DetailsDialog({
         </p>
       )}
       <div className={styles.dialogActions}>
-        {onRemember && (
-          <Button variant="primary" disabled={busy || !canManage} onClick={onRemember}>
-            Remember network
-          </Button>
-        )}
         {profile && (
           <Button variant="danger" disabled={busy || !canManage} onClick={() => setConfirm(true)}>
             Forget network…

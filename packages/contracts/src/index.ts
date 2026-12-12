@@ -14,6 +14,7 @@ export const errorCode = z.enum([
   'PROFILE_NOT_FOUND',
   'PROFILE_DENIED',
   'PROFILE_FAILED',
+  'PROFILE_SAVE_FAILED',
   'PROFILE_CHANGED',
   'OPERATION_NOT_FOUND',
   'CONFLICT',
@@ -81,10 +82,17 @@ const operationFields = {
   kind: z.enum(['scan', 'connect']),
   networkId: networkId.optional(),
 };
-export const activeOperation = z.strictObject(operationFields);
-export const completedOperation = activeOperation.extend({
+export const activeOperation = z.strictObject({
+  ...operationFields,
+  phase: z.literal('saving').optional(),
+});
+export const completedOperation = z.strictObject({
+  ...operationFields,
   result: z.discriminatedUnion('status', [
-    z.strictObject({ status: z.literal('success') }),
+    z.strictObject({
+      status: z.literal('success'),
+      warning: z.literal('PROFILE_SAVE_FAILED').optional(),
+    }),
     z.strictObject({ status: z.literal('cancelled') }),
     z.strictObject({ status: z.literal('failed'), code: errorCode }),
   ]),
@@ -156,6 +164,7 @@ export const errorMessages: Record<ErrorCode, string> = {
   PROFILE_NOT_FOUND: 'This saved network is no longer available.',
   PROFILE_DENIED: 'NetworkManager did not authorize this saved network change.',
   PROFILE_FAILED: 'NetworkManager could not manage this saved network. Try again.',
+  PROFILE_SAVE_FAILED: 'Connected, but NetworkManager could not save this network.',
   PROFILE_CHANGED: 'The network profile or connection changed. Review Settings and try again.',
   OPERATION_NOT_FOUND: 'This operation has already ended.',
   CONFLICT: 'Another Wi-Fi operation is in progress.',

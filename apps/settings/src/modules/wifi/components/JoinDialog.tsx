@@ -12,8 +12,9 @@ import styles from '../WifiPage.module.css';
 export function JoinDialog({
   network,
   profile,
-  temporary = false,
+  liveMode,
   savedLive = false,
+  saving = false,
   busy,
   pending,
   result,
@@ -23,8 +24,9 @@ export function JoinDialog({
 }: {
   network: Network;
   profile?: Profile;
-  temporary?: boolean;
+  liveMode?: 'temporary' | 'profiles';
   savedLive?: boolean;
+  saving?: boolean;
   busy: boolean;
   pending: boolean;
   result?: CompletedOperation['result'];
@@ -43,14 +45,14 @@ export function JoinDialog({
       title={`Join ${network.ssid}`}
       description={securityNames[network.security]}
       onClose={onClose}
-      dismissible={!busy}
+      dismissible={!busy && !saving}
     >
       <form
         className={styles.form}
         onSubmit={(event) => {
           event.preventDefault();
           if (busy || pending) return;
-          onSubmit(requiresPassword ? password : undefined, !temporary && !savedLive && automatic);
+          onSubmit(requiresPassword ? password : undefined, !liveMode && automatic);
           setPassword('');
         }}
       >
@@ -71,22 +73,23 @@ export function JoinDialog({
             aria-describedby={message ? 'join-error' : undefined}
           />
         )}
-        {temporary ? (
+        {liveMode && !savedLive && (
           <p className={styles.meta}>
-            This connection lasts until you disconnect or stop the Wi-Fi service.
+            {liveMode === 'profiles'
+              ? 'This network will be saved after it connects.'
+              : 'This connection lasts until you disconnect or stop the Wi-Fi service.'}
           </p>
-        ) : (
-          !savedLive && (
-            <div className={styles.autoRow}>
-              <span>Connect automatically</span>
-              <Switch
-                label="Connect automatically"
-                checked={automatic}
-                onCheckedChange={setAutomatic}
-                disabled={busy || pending}
-              />
-            </div>
-          )
+        )}
+        {!liveMode && (
+          <div className={styles.autoRow}>
+            <span>Connect automatically</span>
+            <Switch
+              label="Connect automatically"
+              checked={automatic}
+              onCheckedChange={setAutomatic}
+              disabled={busy || pending}
+            />
+          </div>
         )}
         {message && (
           <p className={styles.errorText} role="alert" id="join-error">
@@ -96,9 +99,11 @@ export function JoinDialog({
               : ''}
           </p>
         )}
-        {(busy || pending) && <LoadingIndicator label="Connecting…" />}
+        {(busy || pending) && (
+          <LoadingIndicator label={saving ? 'Saving network…' : 'Connecting…'} />
+        )}
         <div className={styles.dialogActions}>
-          <Button onClick={onClose} disabled={busy}>
+          <Button onClick={onClose} disabled={busy || saving}>
             {pending ? 'Cancel connection' : 'Cancel'}
           </Button>
           <Button

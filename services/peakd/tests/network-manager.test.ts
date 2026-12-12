@@ -680,38 +680,97 @@ describe('saved NetworkManager profiles', () => {
     expect(api.getState().profiles).toEqual([saved]);
   });
 
-  it('remembers only the currently active Peak OS temporary connection and keeps auto-connect off', async () => {
+  it('automatically saves the confirmed connection once and leaves auto-connect off', async () => {
     vi.useFakeTimers();
     const { bus, options, values, profiles, connected } = profileFixture();
-    profiles.list.mockResolvedValue([]);
+    await profiles.forget(privateProfileId);
     provider = await NetworkManagerProvider.start(bus, options);
-    const point = provider
-      .getState()
-      .networks.find(({ security }) => security === 'wpa2-personal')!;
-    await expect(provider.remember(point.id)).rejects.toMatchObject({ code: 'PROFILE_CHANGED' });
+    const api = provider;
+    const point = api.getState().networks.find(({ security }) => security === 'wpa2-personal')!;
+    const save = deferred<null>();
+    const persist = profiles.remember.getMockImplementation()!;
+    profiles.remember.mockImplementationOnce((target) => save.promise.then(() => persist(target)));
+    const { operationId } = api.connect({ networkId: point.id, password: 'fictional-passphrase' });
     expect(profiles.remember).not.toHaveBeenCalled();
-    const { operationId } = provider.connect({
-      networkId: point.id,
-      password: 'fictional-passphrase',
-    });
+
     values.connected = apPath(3);
-    values.activeUuid = operationId;
     values.activePath = root + '/ActiveConnection/99';
     connected.resolve(values.activePath);
     await vi.advanceTimersByTimeAsync(10);
-    expect(provider.getState().canRememberConnection).toBe(true);
-    await expect(provider.remember('stale-network')).rejects.toMatchObject({
-      code: 'PROFILE_CHANGED',
-    });
-    const state = await provider.remember(point.id);
+    expect(profiles.remember).not.toHaveBeenCalled();
+
+    values.activeUuid = operationId;
+    await vi.advanceTimersByTimeAsync(60);
+    expect(api.getState().operations).toEqual([
+      { id: operationId, kind: 'connect', networkId: point.id, phase: 'saving' },
+    ]);
+    expect(api.getState().profiles).toEqual([]);
+    expect(api.getState().recentOperations).toEqual([]);
+    expect(() => api.cancel(operationId)).toThrow(expect.objectContaining({ code: 'CONFLICT' }));
+    expect(profiles.remember).toHaveBeenCalledExactlyOnceWith(
+      { uuid: operationId, device: wifiDevice, active: values.activePath },
+      expect.any(AbortSignal),
+    );
+
+    save.resolve(null);
+    await vi.advanceTimersByTimeAsync(10);
+    const state = wifiState.parse(api.getState());
     expect(state).toMatchObject({
       canRememberConnection: false,
       connection: { profileId: operationId },
       profiles: [{ uuid: operationId, networkId: point.id, autoConnect: false }],
+      recentOperations: [{ id: operationId, result: { status: 'success' } }],
     });
+    expect(await api.remember(point.id)).toEqual(state);
     expect(profiles.remember).toHaveBeenCalledOnce();
     expect(JSON.stringify(state)).not.toContain('fictional-passphrase');
     expect(JSON.stringify(state)).not.toContain(root);
+  });
+
+  it.each(['cancelled', 'wrong password'] as const)(
+    'leaves credentials unsaved when the join is %s',
+    async (outcome) => {
+      vi.useFakeTimers();
+      const { bus, options, profiles, connected } = profileFixture();
+      await profiles.forget(privateProfileId);
+      provider = await NetworkManagerProvider.start(bus, options);
+      const point = provider
+        .getState()
+        .networks.find(({ security }) => security === 'wpa2-personal')!;
+      const { operationId } = provider.connect({
+        networkId: point.id,
+        password: 'fictional-passphrase',
+      });
+      if (outcome === 'cancelled') provider.cancel(operationId);
+      else connected.reject(new ApiError('AUTHENTICATION_FAILED', 409));
+      await vi.advanceTimersByTimeAsync(10);
+      expect(profiles.remember).not.toHaveBeenCalled();
+      expect(provider.getState().profiles).toEqual([]);
+    },
+  );
+
+  it('keeps the active connection and surfaces a warning when NetworkManager rejects the save', async () => {
+    vi.useFakeTimers();
+    const { bus, options, values, profiles, connected, stop } = profileFixture();
+    await profiles.forget(privateProfileId);
+    profiles.remember.mockRejectedValueOnce(new ApiError('PROFILE_DENIED', 403));
+    values.connected = '/';
+    provider = await NetworkManagerProvider.start(bus, options);
+    const point = provider.getState().networks.find(({ security }) => security === 'open')!;
+    const { operationId } = provider.connect({ networkId: point.id });
+    values.connected = apPath(2);
+    values.activeUuid = operationId;
+    connected.resolve(values.activePath);
+    await vi.advanceTimersByTimeAsync(10);
+    expect(wifiState.parse(provider.getState())).toMatchObject({
+      connection: { network: point, profileId: null },
+      recentOperations: [
+        { id: operationId, result: { status: 'success', warning: 'PROFILE_SAVE_FAILED' } },
+      ],
+      profiles: [],
+    });
+    expect(profiles.remember).toHaveBeenCalledOnce();
+    expect(stop).not.toHaveBeenCalled();
   });
 
   it('requires a scoped authenticated same-origin session for persistent changes', async () => {

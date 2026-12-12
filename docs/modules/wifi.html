@@ -92,18 +92,19 @@
           profile can reconnect using credentials held by NetworkManager.
         </p>
         <p>
-          To save a new network, connect temporarily and choose Remember network in its details. The
-          profile starts with auto-connect off. Details can change that preference, disconnect an
-          active profile, or forget it after confirmation. Disconnect keeps credentials and
+          Settings saves a new network automatically after NetworkManager confirms the connection.
+          The profile starts with auto-connect off. Details can change that preference, disconnect
+          an active profile, or forget it after confirmation. Disconnect keeps credentials and
           NetworkManager can activate another eligible profile. Forget removes the profile. Changes
           to private profiles made outside Peak OS appear on the next refresh.
         </p>
         <p>
-          Remembering preserves the profile when peakd stops. The initial temporary activation still
-          ends with peakd. Later saved activations run independently of it. System-wide, shared,
-          hidden, and unsupported profiles stay outside Settings. The network must be visible with
-          matching security for manual reconnect. NetworkManager chooses whether to auto-connect
-          based on the saved preference and its system policy.
+          The saved profile persists when peakd stops. The initial activation still ends with peakd.
+          If saving fails, Settings reports it and keeps the connection active. Later saved
+          activations run independently of it. System-wide, shared, hidden, and unsupported profiles
+          stay outside Settings. The network must be visible with matching security for manual
+          reconnect. NetworkManager chooses whether to auto-connect based on the saved preference
+          and its system policy.
         </p>
         <h2>Simulated workflows</h2>
         <ol>

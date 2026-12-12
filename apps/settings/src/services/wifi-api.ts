@@ -84,8 +84,6 @@ export const wifiApi = {
     request(WIFI_API + '/connect', operationResponse, 'POST', body),
   cancel: (id: string) => request(WIFI_API + '/operations/' + id, wifiState, 'DELETE'),
   disconnect: () => request(WIFI_API + '/disconnect', wifiState, 'POST'),
-  remember: (networkId: string) =>
-    request(WIFI_API + '/profiles', wifiState, 'POST', { networkId }),
   updateProfile: (uuid: string, patch: ProfileRequest) =>
     request(WIFI_API + '/profiles/' + uuid, wifiState, 'PATCH', patch),
   forget: (uuid: string) => request(WIFI_API + '/profiles/' + uuid, wifiState, 'DELETE'),

@@ -51,6 +51,15 @@ export function WifiPage({ query }: { query: string }) {
       : connecting?.networkId === selection?.networkId
         ? connecting?.id
         : undefined;
+  const lastJoin = state?.recentOperations.find(({ kind }) => kind === 'connect');
+  const saveWarning =
+    connection &&
+    !connection.profileId &&
+    lastJoin?.networkId === connection.network.id &&
+    lastJoin.result.status === 'success' &&
+    lastJoin.result.warning
+      ? errorMessages[lastJoin.result.warning]
+      : undefined;
   const scanning = state?.scan.status === 'scanning';
   const online = status === 'online';
   const canManage = Boolean(online && state?.providerAvailable && state.canManage);
@@ -157,6 +166,7 @@ export function WifiPage({ query }: { query: string }) {
   }
 
   function closeJoin() {
+    if (connecting?.phase === 'saving' && connecting.id === joinOperation) return;
     if (online && joinOperation) {
       void run(
         async () => {
@@ -247,6 +257,12 @@ export function WifiPage({ query }: { query: string }) {
           </div>
         </div>
       )}
+      {saveWarning && (
+        <p className={styles.errorText} role="alert">
+          {saveWarning}
+        </p>
+      )}
+
       {(pageError || scanResult?.status === 'failed') && (
         <p className={styles.errorText} role="alert">
           {pageError ?? (scanResult?.status === 'failed' && errorMessages[scanResult.code])}
@@ -338,12 +354,18 @@ export function WifiPage({ query }: { query: string }) {
                     <SettingsRow>
                       <div className={styles.flexText}>
                         <LoadingIndicator
-                          label={`Connecting to ${state.networks.find(({ id }) => id === connecting.networkId)?.ssid ?? 'saved network'}…`}
+                          label={
+                            connecting.phase === 'saving'
+                              ? 'Saving network…'
+                              : `Connecting to ${state.networks.find(({ id }) => id === connecting.networkId)?.ssid ?? 'saved network'}…`
+                          }
                         />
                       </div>
                       <Button
                         variant="ghost"
-                        disabled={!state.canConnect || !online || busy}
+                        disabled={
+                          connecting.phase === 'saving' || !state.canConnect || !online || busy
+                        }
                         onClick={() => {
                           void run(() => wifiApi.cancel(connecting.id), 'page');
                         }}
@@ -423,7 +445,8 @@ export function WifiPage({ query }: { query: string }) {
             }
           }
           profile={selectedProfile}
-          temporary={live && !selection.profileId}
+          liveMode={live ? (state?.canManageProfiles ? 'profiles' : 'temporary') : undefined}
+          saving={Boolean(connecting?.phase === 'saving' && connecting.id === joinOperation)}
           savedLive={live && !!selection.profileId}
           busy={busy}
           pending={Boolean(online && joinOperation)}
@@ -473,13 +496,6 @@ export function WifiPage({ query }: { query: string }) {
           onDisconnect={() => {
             void run(wifiApi.disconnect, 'dialog');
           }}
-          onRemember={
-            selectedConnection && state?.canRememberConnection
-              ? () => {
-                  void run(() => wifiApi.remember(selection.networkId), 'dialog');
-                }
-              : undefined
-          }
           onForget={() => {
             if (selectedProfile)
               void run(

@@ -6,6 +6,7 @@ import type {
   ConnectRequest,
   ErrorCode,
   OperationResponse,
+  Network,
   Profile,
   ProfileRequest,
   Security,
@@ -40,7 +41,9 @@ type JoinAttempt = Pending & {
   activation: Activation;
   path?: string;
   profileId?: string;
+  saving?: boolean;
 };
+type ActiveProfile = Parameters<NetworkManagerProfiles['remember']>[0];
 type OwnedConnection = { path: string; uuid: string; activation: Activation };
 
 function passwordFor(security: Security, password?: string): string | undefined {
@@ -65,7 +68,7 @@ export class NetworkManagerProvider implements WifiProvider {
   private pending?: ScanAttempt | JoinAttempt;
   private accessPoints = new Map<string, AccessPoint>();
   private owned?: OwnedConnection;
-  private active?: { uuid: string; device: string; active: string };
+  private active?: ActiveProfile;
   private changingProfile = false;
   private mutationRevision = 0;
   private refreshAgain = false;
@@ -227,8 +230,7 @@ export class NetworkManagerProvider implements WifiProvider {
         ownsActivation &&
         this.active &&
         !activeProfile &&
-        discovery.connection &&
-        !profiles.some(({ networkId }) => networkId === discovery.connection?.network.id),
+        discovery.connection,
       ),
       canScan: Boolean(target),
       canDisconnect: Boolean(ownsActivation || activeProfile),
@@ -251,15 +253,63 @@ export class NetworkManagerProvider implements WifiProvider {
       }
     }
     if (joined) {
-      this.complete({ status: 'success' }, next);
+      if (next.canRememberConnection && this.profileStore && this.active && next.connection) {
+        clearTimeout(observing.timeout);
+        observing.saving = true;
+        this.publish({
+          ...next,
+          canRememberConnection: false,
+          operations: [{ ...observing.operation, phase: 'saving' }],
+        });
+        void this.saveAfterJoin(observing, this.profileStore, this.active, next.connection.network);
+      } else {
+        this.complete({ status: 'success' }, next);
+      }
       return;
     }
     this.publish(next);
   }
 
+  private async saveAfterJoin(
+    attempt: JoinAttempt,
+    store: NetworkManagerProfiles,
+    active: ActiveProfile,
+    network: Network,
+  ) {
+    try {
+      await store.remember(active, this.controller.signal);
+      if (this.pending !== attempt) return;
+      this.complete({ status: 'success' }, this.withSavedProfile(active, network));
+    } catch {
+      if (this.pending !== attempt) return;
+      this.complete(
+        { status: 'success', warning: 'PROFILE_SAVE_FAILED' },
+        {
+          ...this.state,
+          canRememberConnection: !!this.owned,
+        },
+      );
+    }
+    this.schedule(0);
+  }
+
+  private withSavedProfile(active: ActiveProfile, network: Network): WifiState {
+    const { id: networkId, ssid, security } = network;
+    const saved = { uuid: active.uuid, networkId, ssid, security, autoConnect: false };
+    const connection = this.state.connection;
+    const stillActive = connection && this.owned?.uuid === active.uuid;
+    return {
+      ...this.state,
+      canRememberConnection: false,
+      profiles: [...this.state.profiles.filter(({ uuid }) => uuid !== active.uuid), saved],
+      connection: stillActive ? { ...connection, profileId: saved.uuid } : connection,
+    };
+  }
+
   private schedule(delay = this.pending ? this.options.scanPollMs : this.options.idleMs) {
     clearTimeout(this.timer);
-    if (this.controller.signal.aborted) return;
+    if (this.controller.signal.aborted || (this.pending?.kind === 'connect' && this.pending.saving))
+      return;
     if (this.refreshing) {
       this.refreshAgain ||= delay === 0;
       return;
@@ -384,6 +434,11 @@ export class NetworkManagerProvider implements WifiProvider {
       if (!this.profileStore) throw new ApiError('READ_ONLY', 403);
       this.requireProfile(profileId, networkId);
       if (password !== undefined) throw new ApiError('INVALID_REQUEST', 400);
+    } else if (
+      this.profileStore &&
+      this.state.profiles.some((profile) => profile.networkId === networkId)
+    ) {
+      throw new ApiError('PROFILE_CHANGED', 409);
     }
     const point = this.accessPoints.get(networkId);
     if (!point) throw new ApiError('NETWORK_NOT_FOUND', 404);
@@ -421,7 +476,7 @@ export class NetworkManagerProvider implements WifiProvider {
     );
     void activation.closed.then(() => {
       if (this.controller.signal.aborted) return;
-      if (this.pending === attempt) {
+      if (this.pending === attempt && !attempt.saving) {
         this.complete({ status: 'failed', code: 'CONNECTION_FAILED' });
       }
       if (this.owned?.activation === activation) {
@@ -445,6 +500,7 @@ export class NetworkManagerProvider implements WifiProvider {
     if (this.pending?.kind !== 'connect' || this.pending.operation.id !== id) {
       throw new ApiError('OPERATION_NOT_FOUND', 404);
     }
+    if (this.pending.saving) throw new ApiError('CONFLICT', 409);
     this.complete({ status: 'cancelled' });
     this.schedule(0);
     return this.getState();
@@ -504,20 +560,13 @@ export class NetworkManagerProvider implements WifiProvider {
     return this.changeProfiles(async (store, signal) => {
       const { connection, canRememberConnection } = this.state;
       const active = this.active;
-      if (!canRememberConnection || !active || !connection || connection.network.id !== networkId) {
+      if (!active || !connection || connection.network.id !== networkId) {
         throw new ApiError('PROFILE_CHANGED', 409);
       }
+      if (connection.profileId === active.uuid) return;
+      if (!canRememberConnection) throw new ApiError('PROFILE_CHANGED', 409);
       await store.remember(active, signal);
-      const { ssid, security } = connection.network;
-      const saved = { uuid: active.uuid, networkId, ssid, security, autoConnect: false };
-      const stillActive =
-        this.state.canDisconnect && this.state.connection?.network.id === networkId;
-      this.publish({
-        ...this.state,
-        canRememberConnection: false,
-        profiles: [...this.state.profiles, saved],
-        connection: stillActive ? { ...connection, profileId: saved.uuid } : this.state.connection,
-      });
+      this.publish(this.withSavedProfile(active, connection.network));
     });
   }
 
@@ -559,7 +608,8 @@ export class NetworkManagerProvider implements WifiProvider {
     this.controller.abort();
     clearTimeout(this.timer);
     clearTimeout(this.pending?.timeout);
-    if (this.pending?.kind === 'connect') this.pending.activation.stop();
+    if (this.pending?.kind === 'connect' && this.pending.activation !== this.owned?.activation)
+      this.pending.activation.stop();
     this.owned?.activation.stop();
     this.pending = undefined;
     this.owned = undefined;

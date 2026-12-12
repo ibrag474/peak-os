@@ -21,7 +21,6 @@ vi.mock('../../services/wifi-api', () => ({
     setEnabled: vi.fn().mockResolvedValue(undefined),
     connect: vi.fn().mockResolvedValue({ operationId: '4bf591e3-627e-4d35-a35f-2ce25f2ee07e' }),
     disconnect: vi.fn().mockResolvedValue(undefined),
-    remember: vi.fn().mockResolvedValue(undefined),
     updateProfile: vi.fn().mockResolvedValue(undefined),
     forget: vi.fn().mockResolvedValue(undefined),
     cancel: vi.fn().mockResolvedValue(undefined),
@@ -186,8 +185,9 @@ describe('Wi-Fi settings', () => {
     expect(wifiApi.disconnect).toHaveBeenCalledOnce();
   });
 
-  it('remembers an active temporary network and reconnects using a saved profile', async () => {
+  it('saves after connecting and reconnects using the saved profile', async () => {
     const id = 'c2dcdb18-54e5-436b-9352-19f748422083';
+    const operationId = '4bf591e3-627e-4d35-a35f-2ce25f2ee07e';
     const saved = {
       uuid: id,
       networkId: network.id,
@@ -200,32 +200,59 @@ describe('Wi-Fi settings', () => {
       provider: 'network-manager',
       canManage: false,
       canManageProfiles: true,
-      canRememberConnection: true,
-      connection: {
-        network,
-        profileId: null,
-        connectivity: 'unknown',
-        ipAddress: null,
-        macAddress: null,
-      },
+    };
+    const connection: NonNullable<WifiState['connection']> = {
+      network,
+      profileId: id,
+      connectivity: 'unknown',
+      ipAddress: null,
+      macAddress: null,
     };
     stream.status = 'online';
     stream.state = live;
     const { rerender } = render(<WifiPage query="" />);
     const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Connect to Cedar House' }));
+    expect(screen.getByText('This network will be saved after it connects.')).toBeInTheDocument();
+    await user.type(screen.getByLabelText('Wi-Fi password'), 'test-password');
+    await user.click(screen.getByRole('button', { name: 'Connect' }));
+    expect(wifiApi.connect).toHaveBeenLastCalledWith({
+      networkId: network.id,
+      password: 'test-password',
+      autoConnect: false,
+    });
+    stream.state = {
+      ...live,
+      operations: [{ id: operationId, kind: 'connect', networkId: network.id, phase: 'saving' }],
+    };
+    rerender(<WifiPage query="" />);
+    expect(screen.getByText('Saving network…')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Cancel connection' })).toBeDisabled();
+
+    stream.state = {
+      ...live,
+      connection,
+      profiles: [saved],
+      recentOperations: [
+        { id: operationId, kind: 'connect', networkId: network.id, result: { status: 'success' } },
+      ],
+    };
+    rerender(<WifiPage query="" />);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Details for Cedar House' }));
-    await user.click(screen.getByRole('button', { name: 'Remember network' }));
-    expect(wifiApi.remember).toHaveBeenCalledWith(network.id);
-    stream.state = { ...live, canRememberConnection: false, connection: null, profiles: [saved] };
+    expect(screen.queryByRole('button', { name: 'Remember network' })).not.toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: 'Connect automatically' })).not.toBeChecked();
+    await user.click(screen.getByRole('switch', { name: 'Connect automatically' }));
+    expect(wifiApi.updateProfile).toHaveBeenCalledWith(id, { autoConnect: true });
+
+    stream.state = { ...live, profiles: [saved] };
     rerender(<WifiPage query="" />);
     await user.keyboard('{Escape}');
     await user.click(screen.getByRole('button', { name: 'View Cedar House' }));
-    await user.click(screen.getByRole('switch', { name: 'Connect automatically' }));
-    expect(wifiApi.updateProfile).toHaveBeenCalledWith(id, { autoConnect: true });
     await user.click(screen.getByRole('button', { name: 'Connect' }));
     expect(screen.queryByLabelText('Wi-Fi password')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Connect' }));
-    expect(wifiApi.connect).toHaveBeenCalledWith({
+    expect(wifiApi.connect).toHaveBeenLastCalledWith({
       networkId: network.id,
       profileId: id,
       password: undefined,
