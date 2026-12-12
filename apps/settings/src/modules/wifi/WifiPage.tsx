@@ -107,8 +107,10 @@ export function WifiPage({ query }: { query: string }) {
     ['wifi', 'wi-fi', 'wireless', 'network', 'networks'].some((name) => name.includes(term));
   const matches = (name: string) => categoryMatch || name.toLocaleLowerCase().includes(term);
   const known =
-    state?.profiles.filter(({ uuid, ssid }) => uuid !== connection?.profileId && matches(ssid)) ??
-    [];
+    state?.profiles.filter(
+      ({ uuid, networkId, ssid }) =>
+        uuid !== connection?.profileId && networkId !== connection?.network.id && matches(ssid),
+    ) ?? [];
   const available =
     state?.networks.filter(
       ({ id, ssid }) =>

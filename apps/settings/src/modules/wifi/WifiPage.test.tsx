@@ -245,9 +245,15 @@ describe('Wi-Fi settings', () => {
     await user.click(screen.getByRole('switch', { name: 'Connect automatically' }));
     expect(wifiApi.updateProfile).toHaveBeenCalledWith(id, { autoConnect: true });
 
+    await user.keyboard('{Escape}');
+    stream.state = { ...live, connection: { ...connection, profileId: null }, profiles: [saved] };
+    rerender(<WifiPage query="" />);
+    expect(screen.getByText('Cedar House')).toBeInTheDocument();
+    expect(screen.queryByText('Known networks')).not.toBeInTheDocument();
+
     stream.state = { ...live, profiles: [saved] };
     rerender(<WifiPage query="" />);
-    await user.keyboard('{Escape}');
+    expect(screen.getByText('Known networks')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'View Cedar House' }));
     await user.click(screen.getByRole('button', { name: 'Connect' }));
     expect(screen.queryByLabelText('Wi-Fi password')).not.toBeInTheDocument();
