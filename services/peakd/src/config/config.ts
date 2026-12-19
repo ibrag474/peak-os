@@ -29,6 +29,7 @@ export function loadConfig(env: NodeJS.ProcessEnv) {
     live,
     liveConnect,
     liveProfiles,
+    liveRadio: live && env.PEAK_WIFI_RADIO === '1',
     origins: [
       `http://${HOST}:${PORT}`,
       `http://localhost:${PORT}`,

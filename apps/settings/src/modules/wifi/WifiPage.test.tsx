@@ -123,6 +123,9 @@ describe('Wi-Fi settings', () => {
     expect(screen.getByText('Live Wi-Fi · Scan and check')).toBeInTheDocument();
     expect(screen.getByRole('switch', { name: 'Wi-Fi' })).toBeDisabled();
     expect(
+      screen.getByText('Restart the live session with --radio to use this switch.'),
+    ).toBeVisible();
+    expect(
       screen.queryByRole('button', { name: 'Connect to Cedar House' }),
     ).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'View Cedar House' }));
@@ -144,6 +147,23 @@ describe('Wi-Fi settings', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(/did not authorize scanning/);
     await userEvent.click(screen.getByRole('button', { name: 'Retry scan' }));
     expect(wifiApi.scan).toHaveBeenCalledTimes(2);
+  });
+
+  it('allows turning live Wi-Fi off and on with radio permission', async () => {
+    stream.status = 'online';
+    stream.state = { ...fixture, provider: 'network-manager', canConnect: false };
+    const { rerender } = render(<WifiPage query="" />);
+    const toggle = screen.getByRole('switch', { name: 'Wi-Fi' });
+    const user = userEvent.setup();
+    await user.click(toggle);
+    expect(wifiApi.setEnabled).toHaveBeenLastCalledWith(false);
+
+    stream.state = { ...stream.state, enabled: false, canScan: false, networks: [] };
+    rerender(<WifiPage query="" />);
+    expect(toggle).not.toBeChecked();
+    await user.click(toggle);
+    expect(wifiApi.setEnabled).toHaveBeenLastCalledWith(true);
+    expect(wifiApi.setEnabled).toHaveBeenCalledTimes(2);
   });
 
   it('separates live portal navigation from checking access and handles a failed check', async () => {

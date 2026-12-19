@@ -30,7 +30,7 @@ export function installLocalSession(
   app: FastifyInstance,
   origins: readonly string[],
   livePassword?: string,
-  liveAccess?: { canConnect: boolean; canManageProfiles: boolean },
+  liveAccess?: { canManage: boolean; canConnect: boolean; canManageProfiles: boolean },
 ) {
   const credential = livePassword && hash(Buffer.from('peak:' + livePassword).toString('base64'));
   const permissions = credential
@@ -38,6 +38,7 @@ export function installLocalSession(
         'wifi:read',
         'wifi:scan',
         'wifi:check',
+        ...(liveAccess?.canManage ? ['wifi:manage' as const] : []),
         ...(liveAccess?.canConnect ? ['wifi:connect' as const] : []),
         ...(liveAccess?.canManageProfiles ? ['wifi:profiles' as const] : []),
       ])

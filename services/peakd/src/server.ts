@@ -19,6 +19,7 @@ try {
   if (config.liveConnect) await checkActivationHelper();
   const provider = config.live
     ? await NetworkManagerProvider.start(undefined, {
+        radio: config.liveRadio,
         activate: config.liveConnect ? activate : undefined,
         profiles: config.liveProfiles ? networkManagerProfiles : undefined,
       })
@@ -38,7 +39,7 @@ try {
     await app.listen({ host: HOST, port: PORT });
     if (livePassword) {
       process.stderr.write(
-        `Live Wi-Fi (${config.liveProfiles ? 'saved networks' : config.liveConnect ? 'temporary connections' : 'scan and check'}) at http://${HOST}:${PORT}/\nUsername: peak\nSession password: ${livePassword}\n`,
+        `Live Wi-Fi (${config.liveProfiles ? 'saved networks' : config.liveConnect ? 'temporary connections' : 'scan and check'}${config.liveRadio ? ', system-wide radio control' : ''}) at http://${HOST}:${PORT}/\nUsername: peak\nSession password: ${livePassword}\n`,
       );
     } else app.log.info('Peak OS is running with simulated Wi-Fi hardware.');
   } catch (error) {

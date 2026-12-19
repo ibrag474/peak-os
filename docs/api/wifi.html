@@ -68,7 +68,10 @@
           <code>wifi:connect</code> from the simulator or either opt-in live connection mode.
           Saved-network writes require <code>wifi:profiles</code>. The simulator and saved-network
           mode grant this scope. Connecting to a new network in saved-network mode requires both
-          scopes. Radio changes require <code>wifi:manage</code>, available in the simulator.
+          scopes. Radio changes require <code>wifi:manage</code>, available in the simulator and in
+          live sessions started with <code>--radio</code>. The snapshot exposes this permission
+          through <code>canManage</code>. A successful live request returns the state read back from
+          NetworkManager.
         </p>
         <table>
           <thead>
@@ -248,7 +251,7 @@ data: {"instanceId":"4bf591e3-627e-4d35-a35f-2ce25f2ee07e","revision":9}
           </li>
           <li>
             <strong>401 or 403</strong> <code>UNAUTHORIZED</code>, <code>FORBIDDEN</code>,
-            <code>READ_ONLY</code>, or <code>PROFILE_DENIED</code>.
+            <code>READ_ONLY</code>, <code>PROFILE_DENIED</code>, or <code>RADIO_DENIED</code>.
           </li>
           <li>
             <strong>404</strong> <code>NETWORK_NOT_FOUND</code>, <code>PROFILE_NOT_FOUND</code>,
@@ -276,6 +279,7 @@ data: {"instanceId":"4bf591e3-627e-4d35-a35f-2ce25f2ee07e","revision":9}
             <code>SCAN_FAILED</code>, or <code>SCAN_TIMEOUT</code>. A provider outage uses
             <code>PROVIDER_UNAVAILABLE</code> as an operation result or HTTP 503.
             <code>PROFILE_FAILED</code> is HTTP 503 for a profile operation failure.
+            <code>RADIO_FAILED</code> is HTTP 503 when the radio change cannot be confirmed.
           </li>
         </ul>
       </main>

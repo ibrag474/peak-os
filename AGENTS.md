@@ -40,6 +40,7 @@ must work offline.
   and `npm run start` for the compiled mock stack. Run `npm run dev:system`
   from a Linux terminal for authenticated NetworkManager scanning. Add
   `-- --connect` for temporary connections or `-- --profiles` for private saved networks.
+  Add `--radio` after the npm argument separator to allow system-wide Wi-Fi radio control.
 - Run relevant `npm run typecheck`, `npm run lint`, `npm run test`, and
   `npm run test:e2e` checks before finishing. Run `npm run format` as needed.
   Keep tests deterministic and independent of real hardware. Run both Python
@@ -72,5 +73,5 @@ Save new credentials automatically after a successful join in that mode.
 Keep auto-connect as a separate preference.
 0.6 adds Wi-Fi connectivity checks, captive portal sign-in and error recovery.
 Keep portal navigation user-initiated and isolated from Settings. The simulator
-must never contact a portal. Keep real radio changes outside these developer modes.
+must never contact a portal. Require explicit `--radio` for real radio changes.
 See `docs/roadmap.html` for later milestones.

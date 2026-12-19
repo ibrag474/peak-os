@@ -85,7 +85,8 @@ export const wifiApi = {
     request(WIFI_API + '/connectivity', operationResponse, 'POST', body),
   retrySave: (networkId: string) =>
     request(WIFI_API + '/profiles', wifiState, 'POST', { networkId }),
-  setEnabled: (enabled: boolean) => request(WIFI_API + '/radio', wifiState, 'PUT', { enabled }),
+  setEnabled: (enabled: boolean) =>
+    request(WIFI_API + '/radio', wifiState, 'PUT', { enabled }, 12000),
   connect: (body: ConnectRequest) =>
     request(WIFI_API + '/connect', operationResponse, 'POST', body),
   cancel: (id: string) => request(WIFI_API + '/operations/' + id, wifiState, 'DELETE'),

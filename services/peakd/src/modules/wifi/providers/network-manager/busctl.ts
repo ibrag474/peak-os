@@ -130,6 +130,16 @@ export const networkManagerBus = {
       .max(64)
       .parse(readReply(await call(path, manager, 'GetDevices', '', [], signal), 'ao'));
   },
+  async setRadio(enabled: boolean, signal: AbortSignal) {
+    await call(
+      path,
+      properties,
+      'Set',
+      'ssv',
+      [manager, 'WirelessEnabled', 'b', String(enabled)],
+      signal,
+    );
+  },
   async checkConnectivity(signal: AbortSignal) {
     // The global result may describe another interface. Discovery reads the Wi-Fi device.
     readReply(await call(path, manager, 'CheckConnectivity', '', [], signal), 'u');

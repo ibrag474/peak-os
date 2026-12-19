@@ -200,18 +200,19 @@ export function WifiPage({ query }: { query: string }) {
 
   const adapterMessage =
     state?.adapter === 'missing' ? 'No Wi-Fi adapter' : 'Wi-Fi disabled by hardware';
-  const controlNote =
-    state?.adapter === 'missing'
-      ? 'Check that your Wi-Fi adapter is connected.'
-      : state?.adapter === 'blocked'
-        ? 'Use the hardware switch or wireless key to enable Wi-Fi.'
-        : state?.enabled
-          ? state.canConnect
-            ? 'Discover and connect to nearby networks.'
-            : 'Discover nearby networks.'
-          : live
-            ? 'Use your operating system to turn on Wi-Fi.'
-            : 'Turn on Wi-Fi to discover nearby networks.';
+  function radioDescription() {
+    if (state?.adapter === 'missing') return 'Check that your Wi-Fi adapter is connected.';
+    if (state?.adapter === 'blocked')
+      return 'Use the hardware switch or wireless key to enable Wi-Fi.';
+    if (live) {
+      if (!state.canManage) return 'Restart the live session with --radio to use this switch.';
+      if (!idle && !unavailable) return 'Wait for the current Wi-Fi operation to finish.';
+      return 'This switch affects all Wi-Fi adapters on this computer.';
+    }
+    return state?.enabled
+      ? 'Discover and connect to nearby networks.'
+      : 'Turn on Wi-Fi to discover nearby networks.';
+  }
 
   const knownNetworks = known.length > 0 && (
     <SettingsGroup title="Known networks">
@@ -311,12 +312,12 @@ export function WifiPage({ query }: { query: string }) {
               </span>
               <div className={styles.flexText}>
                 <strong>Wi-Fi</strong>
-                <p>{controlNote}</p>
+                <p>{radioDescription()}</p>
               </div>
               <Switch
                 label="Wi-Fi"
                 checked={state.enabled}
-                disabled={!canManage || state.adapter !== 'available' || busy}
+                disabled={!canManage || (live && !idle) || state.adapter !== 'available' || busy}
                 onCheckedChange={(enabled) => {
                   void run(() => wifiApi.setEnabled(enabled), 'page');
                 }}

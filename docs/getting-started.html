@@ -148,6 +148,18 @@ npm run start</code></pre>
           Known networks includes supported private profiles owned only by the launching Linux user.
           NetworkManager makes the final authorization decision for saved profile changes.
         </p>
+        <h2 id="radio">Use the live Wi-Fi switch</h2>
+        <p>
+          Stop the running Peak OS process before restarting it with radio control. Use
+          <code>npm run dev:system -- --radio</code> for scanning and radio control, or keep
+          saved-network access with the following command.
+        </p>
+        <pre><code>npm run dev:system -- --profiles --radio</code></pre>
+        <p>
+          Sign in with the new terminal credential. The switch controls all Wi-Fi adapters managed
+          by NetworkManager. Turning Wi-Fi off drops active Wi-Fi connections. If NetworkManager
+          denies the change, check your desktop session's existing Wi-Fi radio permission.
+        </p>
         <h2>Work offline</h2>
         <p>
           Once dependencies are installed and the app is built, Settings and the simulated service

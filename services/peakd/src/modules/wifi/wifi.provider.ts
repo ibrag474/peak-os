@@ -9,7 +9,7 @@ import type {
 export interface WifiProvider {
   readonly kind: WifiState['provider'];
   getState(): WifiState;
-  setEnabled(enabled: boolean): WifiState;
+  setEnabled(enabled: boolean): WifiState | Promise<WifiState>;
   scan(): OperationResponse;
   checkConnectivity(request: ConnectivityRequest): OperationResponse;
   connect(request: ConnectRequest): OperationResponse;

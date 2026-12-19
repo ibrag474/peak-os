@@ -52,6 +52,10 @@ function fixtures() {
     [apPath(6), ap('Encrypted Guest', 25, 0x800, 1)],
   ]);
   const bus = {
+    setRadio: vi.fn<NetworkManagerBus['setRadio']>(async (enabled) => {
+      values.radio = enabled;
+      if (!enabled) values.connected = '/';
+    }),
     manager: vi.fn(async () => ({
       ConnectivityCheckAvailable: field('b', true),
       ConnectivityCheckEnabled: field('b', values.checks),
@@ -99,6 +103,64 @@ afterEach(() => {
   provider?.close();
   provider = undefined;
   vi.useRealTimers();
+});
+
+describe('NetworkManager radio control', () => {
+  it('switches real-mode Wi-Fi off and back on through the authenticated API', async () => {
+    const { bus } = fixtures();
+    provider = await NetworkManagerProvider.start(bus, { radio: true });
+    const origin = 'http://127.0.0.1:3800';
+    const headers = { host: '127.0.0.1:3800', origin, [APP_HEADER]: SETTINGS_APP };
+    const livePassword = 'fictional-terminal-password';
+    const authorization = 'Basic ' + Buffer.from('peak:' + livePassword).toString('base64');
+    const app = createApp({ provider, origins: [origin], livePassword });
+    const url = WIFI_API + '/radio';
+    const payload = { enabled: false };
+    try {
+      expect((await app.inject({ method: 'PUT', url, headers, payload })).statusCode).toBe(401);
+      expect(bus.setRadio).not.toHaveBeenCalled();
+      const login = await app.inject({
+        method: 'POST',
+        url: API + '/session',
+        headers: { ...headers, authorization },
+      });
+      const session = { ...headers, cookie: String(login.headers['set-cookie']).split(';')[0]! };
+      const off = await app.inject({ method: 'PUT', url, headers: session, payload });
+      expect(off.statusCode).toBe(200);
+      expect(wifiState.parse(off.json())).toMatchObject({
+        enabled: false,
+        adapter: 'available',
+        canManage: true,
+        canScan: false,
+        connection: null,
+        networks: [],
+      });
+      const on = await app.inject({
+        method: 'PUT',
+        url,
+        headers: session,
+        payload: { enabled: true },
+      });
+      expect(on.statusCode).toBe(200);
+      expect(wifiState.parse(on.json())).toMatchObject({ enabled: true, canScan: true });
+      expect(bus.setRadio.mock.calls.map(([enabled]) => enabled)).toEqual([false, true]);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('reports denied and unconfirmed writes and prevents overlapping changes', async () => {
+    const { bus } = fixtures();
+    provider = await NetworkManagerProvider.start(bus, { radio: true });
+    bus.setRadio.mockRejectedValueOnce(new BusError('denied')).mockResolvedValueOnce(undefined);
+    await expect(provider.setEnabled(false)).rejects.toMatchObject({ code: 'RADIO_DENIED' });
+    await expect(provider.setEnabled(false)).rejects.toMatchObject({ code: 'RADIO_FAILED' });
+    expect(provider.getState().enabled).toBe(true);
+
+    const disabling = provider.setEnabled(false);
+    await expect(provider.setEnabled(true)).rejects.toMatchObject({ code: 'CONFLICT' });
+    await expect(disabling).resolves.toMatchObject({ enabled: false });
+  });
 });
 
 describe('NetworkManager discovery', () => {
@@ -358,7 +420,7 @@ describe('NetworkManager scanning', () => {
     provider = await NetworkManagerProvider.start(bus, scanOptions);
     const api = provider;
     const mutations = [
-      () => api.setEnabled(),
+      () => api.setEnabled(false),
       () => api.connect({ networkId: 'stale' }),
       () => api.cancel('unowned'),
       () => api.disconnect(),

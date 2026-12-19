@@ -28,6 +28,7 @@ import {
 import type { NetworkManagerProfiles, RawProfile } from './profiles.ts';
 
 type Options = {
+  radio?: boolean;
   idleMs?: number;
   scanPollMs?: number;
   scanTimeoutMs?: number;
@@ -77,7 +78,7 @@ export class NetworkManagerProvider implements WifiProvider {
   private accessPoints = new Map<string, AccessPoint>();
   private owned?: OwnedConnection;
   private active?: ActiveProfile;
-  private changingProfile = false;
+  private mutating = false;
   private mutationRevision = 0;
   private refreshAgain = false;
   private readonly profileStore?: NetworkManagerProfiles;
@@ -89,7 +90,7 @@ export class NetworkManagerProvider implements WifiProvider {
   private readonly controller = new AbortController();
   private readonly discover: ReturnType<typeof createDiscovery>;
   private readonly bus: NetworkManagerBus;
-  private readonly options: Required<Omit<Options, 'activate' | 'profiles'>>;
+  private readonly options: Required<Omit<Options, 'activate' | 'profiles' | 'radio'>>;
   private readonly activate?: Activate;
 
   private constructor(bus: NetworkManagerBus, options: Options) {
@@ -109,7 +110,7 @@ export class NetworkManagerProvider implements WifiProvider {
       instanceId: randomUUID(),
       revision: 0,
       provider: this.kind,
-      canManage: false,
+      canManage: options.radio === true,
       canManageProfiles: !!this.profileStore,
       canRememberConnection: false,
       canConnect: Boolean(this.activate),
@@ -168,10 +169,10 @@ export class NetworkManagerProvider implements WifiProvider {
   }
 
   private async observe(signal: AbortSignal, observing?: Attempt) {
-    if (this.changingProfile) return;
+    if (this.mutating) return;
     const revision = this.mutationRevision;
     const { discovery, profiles } = await this.readSnapshot(signal);
-    if (revision === this.mutationRevision && !this.changingProfile) {
+    if (revision === this.mutationRevision && !this.mutating) {
       this.apply(discovery, profiles, observing);
     }
   }
@@ -347,6 +348,7 @@ export class NetworkManagerProvider implements WifiProvider {
 
   private async refresh() {
     this.refreshing = true;
+    const revision = this.mutationRevision;
     const observing =
       this.pending && this.pending.kind !== 'connect' && !this.pending.accepted
         ? undefined
@@ -357,7 +359,7 @@ export class NetworkManagerProvider implements WifiProvider {
         observing,
       );
     } catch {
-      if (this.controller.signal.aborted) return;
+      if (this.controller.signal.aborted || revision !== this.mutationRevision) return;
       this.target = undefined;
       const next = {
         ...this.state,
@@ -377,16 +379,20 @@ export class NetworkManagerProvider implements WifiProvider {
     }
   }
 
-  private requireReady() {
+  private requireAdapter() {
     if (!this.state.providerAvailable) throw new ApiError('PROVIDER_UNAVAILABLE', 503);
     if (this.state.adapter === 'blocked') throw new ApiError('HARDWARE_BLOCKED', 409);
     if (this.state.adapter === 'missing') throw new ApiError('ADAPTER_UNAVAILABLE', 409);
+  }
+
+  private requireReady() {
+    this.requireAdapter();
     if (!this.state.enabled) throw new ApiError('RADIO_DISABLED', 409);
     this.requireIdle();
   }
 
   private requireIdle() {
-    if (this.pending || this.releasing.size || this.changingProfile) {
+    if (this.pending || this.releasing.size || this.mutating) {
       throw new ApiError('CONFLICT', 409);
     }
   }
@@ -628,16 +634,21 @@ export class NetworkManagerProvider implements WifiProvider {
   private async changeProfiles(
     change: (store: NetworkManagerProfiles, signal: AbortSignal) => Promise<void>,
   ) {
-    if (!this.profileStore) throw new ApiError('READ_ONLY', 403);
+    const store = this.profileStore;
+    if (!store) throw new ApiError('READ_ONLY', 403);
+    return this.mutate((signal) => change(store, signal));
+  }
+
+  private async mutate(change: (signal: AbortSignal) => Promise<void>) {
     if (!this.state.providerAvailable) throw new ApiError('PROVIDER_UNAVAILABLE', 503);
     this.requireIdle();
-    this.changingProfile = true;
+    this.mutating = true;
     this.mutationRevision++;
     try {
-      await change(this.profileStore, this.controller.signal);
+      await change(this.controller.signal);
       return this.getState();
     } finally {
-      this.changingProfile = false;
+      this.mutating = false;
       this.schedule(0);
     }
   }
@@ -656,8 +667,26 @@ export class NetworkManagerProvider implements WifiProvider {
     });
   }
 
-  setEnabled(): never {
-    throw new ApiError('READ_ONLY', 403);
+  setEnabled(enabled: boolean): Promise<WifiState> {
+    if (!this.state.canManage) throw new ApiError('READ_ONLY', 403);
+    this.requireAdapter();
+    return this.mutate(async (parent) => {
+      const signal = AbortSignal.any([parent, AbortSignal.timeout(10000)]);
+      try {
+        await this.bus.setRadio(enabled, signal);
+      } catch (error) {
+        if (error instanceof BusError && error.reason === 'denied') {
+          throw new ApiError('RADIO_DENIED', 403);
+        }
+        throw new ApiError('RADIO_FAILED', 503);
+      }
+      const { discovery, profiles } = await this.readSnapshot(signal).catch(() => {
+        throw new ApiError('RADIO_FAILED', 503);
+      });
+      this.apply(discovery, profiles);
+      this.requireAdapter();
+      if (this.state.enabled !== enabled) throw new ApiError('RADIO_FAILED', 503);
+    });
   }
 
   forget(uuid: string): Promise<WifiState> {

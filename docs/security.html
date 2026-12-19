@@ -77,7 +77,8 @@
             Simulated Settings receives read, scan, check, connect, profile, and radio permissions.
             A live Settings session receives <code>wifi:read</code>, <code>wifi:scan</code> and
             <code>wifi:check</code>. Explicit connection mode adds <code>wifi:connect</code>.
-            Saved-network mode also adds <code>wifi:profiles</code>.
+            Saved-network mode also adds <code>wifi:profiles</code>. Starting with
+            <code>--radio</code> adds <code>wifi:manage</code> for the Wi-Fi switch.
           </li>
         </ul>
         <h2>Captive portal boundary</h2>
@@ -109,12 +110,13 @@
         <p>
           The interactive daemon creates a random credential for its lifetime and presents it on the
           local terminal. Firefox submits it through HTTP Basic authentication on loopback. The
-          same-origin bootstrap then creates a scoped session cookie. The live provider leaves radio
-          controls to the operating system. NetworkManager enforces its existing Polkit permissions
-          for Wi-Fi operations. Saved-network mode independently verifies exclusive ownership by the
-          desktop user and excludes system-wide and unsupported profiles. A join that creates a
-          saved profile requires both connection and profile permissions. Version checks guard
-          profile edits against concurrent changes.
+          same-origin bootstrap then creates a scoped session cookie. The live radio endpoint
+          accepts a Boolean and writes only NetworkManager's <code>WirelessEnabled</code>
+          property. NetworkManager enforces existing Polkit permissions for Wi-Fi operations.
+          Saved-network mode independently verifies exclusive ownership by the desktop user and
+          excludes system-wide and unsupported profiles. A join that creates a saved profile
+          requires both connection and profile permissions. Version checks guard profile edits
+          against concurrent changes.
         </p>
         <p>
           Temporary activations are bound to the helper's private D-Bus client. Cancelling or

@@ -65,10 +65,16 @@
         <p>
           The provider presents a single adapter, preferring an active connection and then a managed
           Wi-Fi device. Access points with identical raw SSIDs and security type share one opaque ID
-          and show the strongest signal in the nearby list. Hidden networks are omitted. Scan and
-          check mode leaves all saved profiles and connection and radio controls to the operating
-          system. If NetworkManager goes away, Settings shows the last observed data and resumes
-          discovery when service returns.
+          and show the strongest signal in the nearby list. Hidden networks are omitted. If
+          NetworkManager goes away, Settings shows the last observed data and resumes discovery when
+          service returns.
+        </p>
+        <p>
+          <a href="../getting-started.html#radio">Start with <code>--radio</code></a> to enable the
+          live Wi-Fi switch in any live mode. The switch controls all NetworkManager Wi-Fi adapters
+          and is unavailable while a Wi-Fi operation is running, when there is no adapter, or when
+          Wi-Fi is blocked by hardware. Turning Wi-Fi off drops the current connection and clears
+          nearby networks. Saved profiles remain available.
         </p>
         <h2 id="internet">Internet access and sign-in</h2>
         <p>
