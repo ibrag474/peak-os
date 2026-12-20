@@ -1,0 +1,9 @@
+{
+  "extends": "../peakd/tsconfig.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist",
+    "allowImportingTsExtensions": true
+  },
+  "include": ["src"]
+}

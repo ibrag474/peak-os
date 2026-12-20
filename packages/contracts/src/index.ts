@@ -290,3 +290,44 @@ export const errorMessages: Record<ErrorCode, string> = {
   MODE_TRIAL_ENDED: 'The resolution preview has ended.',
   INTERNAL_ERROR: 'Peak OS could not complete the request. Try again.',
 };
+
+export const TERMINAL_HOST = '127.0.0.2';
+export const TERMINAL_PORT = 3801;
+export const TERMINAL_API = '/api/apps/terminal/v1';
+export const TERMINAL_MAX_FRAME = 64 * 1024;
+export const TERMINAL_OUTPUT_WINDOW = 256 * 1024;
+export const TERMINAL_MAX_STREAMS = 4;
+
+const dimensions = {
+  cols: z.number().int().min(2).max(500),
+  rows: z.number().int().min(1).max(300),
+};
+
+export const terminalOpen = z.strictObject({ type: z.literal('open'), ...dimensions });
+export const terminalControl = z.discriminatedUnion('type', [
+  terminalOpen,
+  z.strictObject({ type: z.literal('resize'), ...dimensions }),
+  z.strictObject({ type: z.literal('ack'), totalBytes: z.number().int().nonnegative() }),
+]);
+export const terminalErrorCode = z.enum([
+  'BACKEND_UNAVAILABLE',
+  'SESSION_LIMIT',
+  'INVALID_MESSAGE',
+  'START_FAILED',
+  'STREAM_TIMEOUT',
+]);
+export const terminalEvent = z.discriminatedUnion('type', [
+  z.strictObject({ type: z.literal('ready') }),
+  z.strictObject({
+    type: z.literal('exit'),
+    code: z.number().int().nullable(),
+    signal: z.number().int().nullable(),
+  }),
+  z.strictObject({ type: z.literal('error'), code: terminalErrorCode }),
+]);
+export const terminalChallenge = z.strictObject({ challenge: z.string().regex(/^[\w-]{43}$/) });
+
+export type TerminalOpen = z.infer<typeof terminalOpen>;
+export type TerminalControl = z.infer<typeof terminalControl>;
+export type TerminalEvent = z.infer<typeof terminalEvent>;
+export type TerminalErrorCode = z.infer<typeof terminalErrorCode>;

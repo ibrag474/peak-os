@@ -1,7 +1,10 @@
 import { randomBytes } from 'node:crypto';
+import { readFile, unlink } from 'node:fs/promises';
+import { TERMINAL_HOST, TERMINAL_PORT } from '@peak-os/contracts';
 import { createApp } from './app.ts';
 import { desktopSession } from './auth/desktop-session.ts';
 import { DEV_PORT, HOST, PORT, loadConfig } from './config/config.ts';
+import { createTerminalGateway } from './modules/terminal/terminal.gateway.ts';
 import {
   activate,
   checkActivationHelper,
@@ -33,9 +36,33 @@ try {
     livePassword,
     desktop,
   });
+  let terminal: ReturnType<typeof createTerminalGateway> | undefined;
+  const terminalFile = process.env.PEAK_TERMINAL_GATEWAY_FILE;
+  const terminalSocket = process.env.PEAK_TERMINAL_SOCKET;
+  if (desktop && terminalFile && terminalSocket) {
+    try {
+      const key = await readFile(terminalFile, 'utf8');
+      await unlink(terminalFile);
+      if (!/^[\w-]{43}$/.test(key)) throw new Error('Invalid Terminal startup credential.');
+      terminal = createTerminalGateway({
+        origin: `http://${TERMINAL_HOST}:${TERMINAL_PORT}`,
+        key,
+        socketPath: terminalSocket,
+        isActive: desktop.isActive,
+      });
+      await terminal.listen({ host: TERMINAL_HOST, port: TERMINAL_PORT });
+    } catch {
+      app.log.error('Terminal could not start.');
+      await terminal?.close();
+      terminal = undefined;
+    }
+  }
+  async function close() {
+    await Promise.all([app.close(), terminal?.close()]);
+  }
   for (const signal of ['SIGINT', 'SIGTERM'] as const) {
     process.once(signal, () => {
-      void app.close();
+      void close();
     });
   }
   try {
@@ -49,7 +76,7 @@ try {
       process.send?.('ready');
     }
   } catch (error) {
-    await app.close();
+    await close();
     throw error;
   }
 } catch (error) {

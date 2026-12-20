@@ -58,8 +58,9 @@ make_deb peak-node-runtime "$node_version-1" amd64 'libc6, libgcc-s1, libstdc++6
     'Private Node.js runtime for Peak OS Settings'
 
 os=$scratch/peak-os/usr/lib/peak-os
-mkdir -p "$os"/{apps/settings,services/peakd,packages/contracts,node_modules/@peak-os}
+mkdir -p "$os"/{apps/settings,apps/terminal,services/peakd,packages/contracts,node_modules/@peak-os}
 cp -a "$project/apps/settings/dist" "$os/apps/settings/"
+cp -a "$project/apps/terminal/dist" "$os/apps/terminal/"
 cp -a "$project/services/peakd/"{dist,helpers,package.json} "$os/services/peakd/"
 cp -a "$project/packages/contracts/"{dist,package.json} "$os/packages/contracts/"
 cp -a "$project/docs" "$os/"
@@ -82,7 +83,20 @@ done < "$scratch/modules"
 "$node/bin/node" --input-type=module -e 'await import(process.argv[1])' "$os/services/peakd/dist/app.js"
 make_deb peak-os "$version" all \
     "peak-node-runtime (= $node_version-1), network-manager, python3, python3-dbus, python3-gi, systemd" \
-    'Peak OS Settings, offline Help, and NetworkManager integration'
+    'Peak OS Settings, Terminal frontend, offline Help, and NetworkManager integration'
+
+terminal=$scratch/peak-terminal/usr/lib/peak-os
+mkdir -p "$terminal"/{services/terminal,node_modules}
+cp -a "$project/services/terminal/"{dist,package.json} "$terminal/services/terminal/"
+pty_source=$(
+    cd "$project/services/terminal"
+    "$node/bin/node" -p 'require("node:path").dirname(require.resolve("node-pty/package.json"))'
+)
+cp -a "$pty_source" "$terminal/node_modules/node-pty"
+"$node/bin/node" -e 'require(process.argv[1])' "$terminal/node_modules/node-pty"
+make_deb peak-terminal "$version" amd64 \
+    "peak-os (= $version), ncurses-base, libgcc-s1, libstdc++6" \
+    'Private Linux pseudoterminal backend for Peak OS Terminal'
 
 session=$scratch/peak-session
 install -Dm644 "$recipe/session/peak-session.mjs" "$session/usr/lib/peak-session/peak-session.mjs"
@@ -90,5 +104,5 @@ install -Dm755 "$recipe/session/peak-cage-client" "$session/usr/lib/peak-session
 install -Dm755 "$recipe/session/peak-greetd-config" "$session/usr/lib/peak-session/peak-greetd-config"
 install -Dm644 "$recipe/session/peak-greetd.conf" "$session/usr/lib/systemd/system/greetd.service.d/peak.conf"
 make_deb peak-session "$version" all \
-    "peak-desktop-environment (= $version), peak-os (= $version), cage, greetd, dbus-user-session, libpam-systemd, polkitd, pipewire-audio, wpasupplicant, wlr-randr, brightnessctl, brightness-udev" \
+    "peak-desktop-environment (= $version), peak-os (= $version), peak-terminal (= $version), cage, greetd, dbus-user-session, libpam-systemd, polkitd, pipewire-audio, wpasupplicant, wlr-randr, brightnessctl, brightness-udev" \
     'Cage kiosk session for Peak Desktop Environment'

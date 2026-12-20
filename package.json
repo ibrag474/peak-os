@@ -13,11 +13,12 @@
   ],
   "scripts": {
     "dev": "node scripts/dev.mjs",
+    "dev:terminal": "npm run build -w @peak-os/contracts && npm exec -w @peak-os/terminal -- vite --host 127.0.0.1 --port 5174 --strictPort",
     "dev:system": "npm run build && node scripts/dev-system.mjs",
-    "build": "npm run build -w @peak-os/contracts && npm run build -w @peak-os/settings && npm run build -w @peak-os/peakd",
+    "build": "npm run build -w @peak-os/contracts && npm run build -w @peak-os/settings && npm run build -w @peak-os/terminal && npm run build -w @peak-os/peakd && npm run build -w @peak-os/terminal-backend",
     "start": "node services/peakd/dist/server.js",
     "lint": "eslint .",
-    "typecheck": "tsc -p packages/contracts --noEmit && tsc -p packages/ui --noEmit && tsc -p services/peakd/tsconfig.check.json && tsc -p apps/settings --noEmit && tsc -p tests/e2e --noEmit",
+    "typecheck": "tsc -p packages/contracts --noEmit && tsc -p packages/ui --noEmit && tsc -p services/peakd/tsconfig.check.json && tsc -p services/terminal --noEmit && tsc -p apps/settings --noEmit && tsc -p apps/terminal --noEmit && tsc -p tests/e2e --noEmit",
     "test": "vitest run",
     "test:e2e": "playwright test",
     "format": "prettier --write ."
@@ -29,6 +30,7 @@
     "@testing-library/react": "^16.3.0",
     "@testing-library/user-event": "^14.6.1",
     "@types/node": "^26.0.0",
+    "@types/ws": "^8.18.1",
     "eslint": "^9.39.0",
     "eslint-plugin-react-hooks": "^5.2.0",
     "globals": "^16.4.0",
