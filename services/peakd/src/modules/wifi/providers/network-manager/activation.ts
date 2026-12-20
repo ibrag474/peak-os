@@ -17,19 +17,22 @@ export function startHelper(args: string[], signal?: AbortSignal) {
 }
 
 export async function checkActivationHelper() {
+  const signal = AbortSignal.timeout(15_000);
   const ok = await new Promise<boolean>((resolve) => {
     const child = spawn(python, ['-I', script, '--check'], {
       env: safeEnv,
       stdio: 'ignore',
-      signal: AbortSignal.timeout(3000),
+      signal,
     });
     child.once('error', () => resolve(false));
     child.once('close', (code) => resolve(code === 0));
   });
-  if (!ok)
+  if (!ok) {
+    if (signal.aborted) throw new Error('The NetworkManager Wi-Fi helper took too long to start.');
     throw new Error(
       'Live Wi-Fi connections require /usr/bin/python3, python3-dbus and python3-gi.',
     );
+  }
 }
 
 const message = z.discriminatedUnion('status', [

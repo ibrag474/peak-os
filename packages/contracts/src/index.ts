@@ -2,6 +2,8 @@ import { z } from 'zod';
 
 export const API = '/api/v1';
 export const WIFI_API = API + '/wifi';
+export const SOUND_API = API + '/sound';
+export const DISPLAY_API = API + '/display';
 export const APP_HEADER = 'x-peak-app';
 export const SETTINGS_APP = 'settings';
 
@@ -41,12 +43,80 @@ export const errorCode = z.enum([
   'CHECK_DENIED',
   'CHECK_FAILED',
   'CHECK_TIMEOUT',
+  'AUDIO_UNAVAILABLE',
+  'VOLUME_CHANGE_FAILED',
+  'MUTE_CHANGE_FAILED',
+  'BACKLIGHT_UNAVAILABLE',
+  'BACKLIGHT_DENIED',
+  'BRIGHTNESS_CHANGE_FAILED',
+  'RESOLUTION_UNAVAILABLE',
+  'MODE_UNAVAILABLE',
+  'MODE_CHANGE_FAILED',
+  'MODE_ROLLBACK_FAILED',
+  'DISPLAY_BUSY',
+  'MODE_TRIAL_ENDED',
   'INTERNAL_ERROR',
 ]);
 export type ErrorCode = z.infer<typeof errorCode>;
 export const apiError = z.strictObject({
   error: z.strictObject({ code: errorCode, message: z.string() }),
 });
+
+export const soundState = z.strictObject({
+  volumePercent: z.number().int().nonnegative(),
+  muted: z.boolean(),
+});
+export type SoundState = z.infer<typeof soundState>;
+export const volumeRequest = z.strictObject({ volumePercent: z.number().int().min(0).max(100) });
+export const muteRequest = z.strictObject({ muted: z.boolean() });
+
+const displayDeviceId = z.string().regex(/^[A-Za-z0-9_][A-Za-z0-9_.:-]{0,127}$/);
+const displayModeId = z.string().regex(/^\d{1,10}x\d{1,10}(?:@\d{1,7}\.\d{3}Hz)?$/);
+const brightnessPercent = z.number().int().min(0).max(100);
+export const displayMode = z.strictObject({
+  id: displayModeId,
+  width: z.number().int().positive(),
+  height: z.number().int().positive(),
+  refreshMilliHz: z.number().int().nonnegative(),
+  preferred: z.boolean(),
+});
+export const displayOutput = z.strictObject({
+  id: displayDeviceId,
+  description: z.string().max(256),
+  currentModeId: displayModeId.nullable(),
+  modes: z.array(displayMode),
+});
+export const displayBacklight = z.strictObject({
+  id: displayDeviceId,
+  brightnessPercent,
+  writable: z.boolean(),
+});
+export const displayState = z.strictObject({
+  backlights: z.array(displayBacklight).nullable(),
+  outputs: z.array(displayOutput).nullable(),
+  trial: z
+    .strictObject({
+      id: z.uuid(),
+      expiresAt: z.number().int().positive(),
+    })
+    .nullable(),
+  rollbackFailed: z.boolean(),
+});
+export const brightnessRequest = z.strictObject({
+  deviceId: displayDeviceId,
+  brightnessPercent: brightnessPercent.min(1),
+});
+export const displayModeRequest = z.strictObject({
+  outputId: displayDeviceId,
+  modeId: displayModeId,
+});
+export const displayTrialParams = z.strictObject({ id: z.uuid() });
+export type DisplayMode = z.infer<typeof displayMode>;
+export type DisplayOutput = z.infer<typeof displayOutput>;
+export type DisplayBacklight = z.infer<typeof displayBacklight>;
+export type DisplayState = z.infer<typeof displayState>;
+export type BrightnessRequest = z.infer<typeof brightnessRequest>;
+export type DisplayModeRequest = z.infer<typeof displayModeRequest>;
 
 const networkId = z.string().regex(/^[A-Za-z0-9_-]{1,80}$/);
 const profileId = z.uuid();
@@ -206,5 +276,17 @@ export const errorMessages: Record<ErrorCode, string> = {
   CHECK_DENIED: 'NetworkManager did not authorize an internet check.',
   CHECK_FAILED: 'Could not check internet access. Try again.',
   CHECK_TIMEOUT: 'The internet check timed out. Try again.',
+  AUDIO_UNAVAILABLE: 'Output volume unavailable.',
+  VOLUME_CHANGE_FAILED: 'Could not confirm the volume change.',
+  MUTE_CHANGE_FAILED: 'Could not confirm the mute change.',
+  BACKLIGHT_UNAVAILABLE: 'This screen backlight is no longer available.',
+  BACKLIGHT_DENIED: 'This session does not have permission to change the screen backlight.',
+  BRIGHTNESS_CHANGE_FAILED: 'Could not confirm the brightness change. Try again.',
+  RESOLUTION_UNAVAILABLE: 'Resolution requires wlr-randr and a compatible Wayland compositor.',
+  MODE_UNAVAILABLE: 'This display mode is no longer available.',
+  MODE_CHANGE_FAILED: 'Could not confirm the resolution change. Try again.',
+  MODE_ROLLBACK_FAILED: 'Could not restore the previous resolution. Check the current resolution.',
+  DISPLAY_BUSY: 'A display change is in progress.',
+  MODE_TRIAL_ENDED: 'The resolution preview has ended.',
   INTERNAL_ERROR: 'Peak OS could not complete the request. Try again.',
 };

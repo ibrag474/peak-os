@@ -41,6 +41,44 @@ const call = (options: InjectOptions) =>
 const state = async () => wifiState.parse((await call({ url: WIFI_API + '/state' })).json());
 
 describe('Wi-Fi API', () => {
+  it('exchanges the desktop credential once and requires an active login for Wi-Fi', async () => {
+    let active = true;
+    const secret = 'a'.repeat(43);
+    const desktop = createApp({
+      provider: new MockWifiProvider({ backgroundMs: 0 }),
+      origins: [origin],
+      desktop: { secret, isActive: async () => active },
+    });
+    try {
+      const request = { method: 'POST' as const, url: API + '/session', headers };
+      expect((await desktop.inject(request)).statusCode).toBe(401);
+      const bootstrap = { ...request, headers: { ...headers, 'x-peak-desktop-session': secret } };
+      expect(
+        (
+          await desktop.inject({
+            ...bootstrap,
+            headers: { ...bootstrap.headers, origin: 'https://other.invalid' },
+          })
+        ).statusCode,
+      ).toBe(403);
+      const result = await desktop.inject(bootstrap);
+      expect(result.statusCode).toBe(200);
+      expect(result.headers['set-cookie']).toMatch(/HttpOnly; SameSite=Strict$/);
+      expect((await desktop.inject(bootstrap)).statusCode).toBe(401);
+      const signedIn = { ...headers, cookie: String(result.headers['set-cookie']).split(';')[0]! };
+      expect(
+        (await desktop.inject({ url: WIFI_API + '/state', headers: signedIn })).statusCode,
+      ).toBe(200);
+      active = false;
+      expect(
+        (await desktop.inject({ url: WIFI_API + '/state', headers: signedIn })).statusCode,
+      ).toBe(403);
+      expect((await desktop.inject({ ...request, headers: signedIn })).statusCode).toBe(403);
+    } finally {
+      await desktop.close();
+    }
+  });
+
   it('guards the session, reads, and writes against unauthorized and cross-origin requests', async () => {
     expect((await app.inject({ url: WIFI_API + '/state', headers: { host } })).statusCode).toBe(
       401,

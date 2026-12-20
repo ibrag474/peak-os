@@ -1,0 +1,11 @@
+#!/bin/sh
+set -eu
+socket_file=$1
+shift
+(
+    umask 077
+    printf '%s\n' "$WAYLAND_DISPLAY" > "$socket_file.tmp"
+    mv -f -- "$socket_file.tmp" "$socket_file"
+)
+
+exec "$@"

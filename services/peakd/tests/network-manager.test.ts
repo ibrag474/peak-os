@@ -609,7 +609,7 @@ describe('live local session', () => {
     const livePassword = 'fictional-test-credential';
     const authorization = 'Basic ' + Buffer.from('peak:' + livePassword).toString('base64');
     expect(() => createApp({ provider: provider!, origins: [origin] })).toThrow(
-      /local developer credential/,
+      /authenticated local session/,
     );
     const app = createApp({ provider, origins: [origin], livePassword });
 

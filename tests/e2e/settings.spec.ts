@@ -1,4 +1,43 @@
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { soundState } from '@peak-os/contracts';
+import { test } from './settings-test.js';
+
+test('opens Sound and displays the actual audio state or an unavailable control', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const search = page.getByRole('searchbox');
+  await search.fill(' Output Volume ');
+  const state = page.waitForResponse(
+    (response) =>
+      response.url().endsWith('/api/v1/sound/state') && [200, 503].includes(response.status()),
+  );
+  await search.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Sound' })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Sound' })).toHaveAttribute('aria-current', 'page');
+  const slider = page.getByRole('slider', { name: 'Output volume' });
+  const mute = page.getByRole('switch', { name: 'Mute output' });
+  await expect(slider).toBeVisible();
+  await expect(mute).toBeVisible();
+  const response = await state;
+  if (response.ok()) {
+    const { muted } = soundState.parse(await response.json());
+    await expect(slider).toBeEnabled();
+    await expect(slider).toHaveAttribute('aria-valuetext', /\d+%/);
+    await expect(mute).toBeEnabled();
+    await expect(mute).toBeChecked({ checked: muted });
+  } else {
+    await expect(page.getByText('Output volume unavailable')).toBeVisible();
+    await expect(slider).toBeDisabled();
+    await expect(mute).toBeDisabled();
+  }
+
+  await page.setViewportSize({ width: 360, height: 650 });
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await expect(search).toBeFocused();
+  await page.getByRole('button', { name: 'Wi-Fi', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Wi-Fi', exact: true })).toBeFocused();
+});
 
 test('manages Wi-Fi through the compiled app and live daemon', async ({ page }) => {
   await page.goto('/');

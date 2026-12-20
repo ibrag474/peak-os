@@ -61,7 +61,7 @@
 .navigation {
   margin-top: 21px;
 }
-.wifiIcon {
+.categoryIcon {
   display: grid;
   place-items: center;
   width: 28px;
@@ -69,6 +69,10 @@
   border-radius: 8px;
   background: #1763d6;
   color: white;
+}
+.accentIcon {
+  color: var(--accent);
+  background: var(--accent-soft);
 }
 .footer {
   display: grid;

@@ -1,21 +1,21 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import { API, APP_HEADER, SETTINGS_APP } from '@peak-os/contracts';
+import { API, APP_HEADER, SETTINGS_APP, emptyRequest } from '@peak-os/contracts';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { ApiError } from '../errors.ts';
 import { input } from '../validation.ts';
-import { emptyRequest } from '@peak-os/contracts';
 
 type Permission =
-  'wifi:read' | 'wifi:check' | 'wifi:scan' | 'wifi:connect' | 'wifi:manage' | 'wifi:profiles';
-const mockPermissions = new Set<Permission>([
-  'wifi:read',
-  'wifi:scan',
-  'wifi:check',
-  'wifi:connect',
-  'wifi:manage',
-  'wifi:profiles',
-]);
-const liveRealm = 'Basic realm="Peak OS live Wi-Fi", charset="UTF-8"';
+  | 'wifi:read'
+  | 'wifi:check'
+  | 'wifi:scan'
+  | 'wifi:connect'
+  | 'wifi:manage'
+  | 'wifi:profiles'
+  | 'sound:read'
+  | 'sound:write'
+  | 'display:read'
+  | 'display:write';
+const settingsRealm = 'Basic realm="Peak OS Settings", charset="UTF-8"';
 
 const hash = (value: string) => createHash('sha256').update(value).digest();
 const cookieName = 'peak_session';
@@ -26,23 +26,31 @@ interface Session {
   expires: number;
 }
 
+export interface DesktopSession {
+  secret: string;
+  isActive: () => Promise<boolean>;
+}
+
 export function installLocalSession(
   app: FastifyInstance,
   origins: readonly string[],
   livePassword?: string,
   liveAccess?: { canManage: boolean; canConnect: boolean; canManageProfiles: boolean },
+  desktop?: DesktopSession,
 ) {
   const credential = livePassword && hash(Buffer.from('peak:' + livePassword).toString('base64'));
-  const permissions = credential
-    ? new Set<Permission>([
-        'wifi:read',
-        'wifi:scan',
-        'wifi:check',
-        ...(liveAccess?.canManage ? ['wifi:manage' as const] : []),
-        ...(liveAccess?.canConnect ? ['wifi:connect' as const] : []),
-        ...(liveAccess?.canManageProfiles ? ['wifi:profiles' as const] : []),
-      ])
-    : mockPermissions;
+  let bootstrap = desktop && hash(desktop.secret);
+  const bootstrapExpiry = Date.now() + 120_000;
+  const permissions = new Set<Permission>(['wifi:read', 'wifi:scan', 'wifi:check']);
+  if (!liveAccess || liveAccess.canManage) permissions.add('wifi:manage');
+  if (!liveAccess || liveAccess.canConnect) permissions.add('wifi:connect');
+  if (!liveAccess || liveAccess.canManageProfiles) permissions.add('wifi:profiles');
+  if (credential || desktop) {
+    permissions.add('sound:read');
+    permissions.add('sound:write');
+    permissions.add('display:read');
+    permissions.add('display:write');
+  }
 
   function authenticates(request: FastifyRequest): boolean {
     const basic = request.headers.authorization?.match(/^Basic ([A-Za-z0-9+/=]+)$/i)?.[1];
@@ -81,7 +89,7 @@ export function installLocalSession(
     ) {
       reply.header('Cache-Control', 'no-store');
       if (!authenticates(request)) {
-        reply.header('WWW-Authenticate', liveRealm);
+        reply.header('WWW-Authenticate', settingsRealm);
         throw new ApiError('UNAUTHORIZED', 401);
       }
     }
@@ -99,15 +107,42 @@ export function installLocalSession(
       throw new ApiError('FORBIDDEN', 403);
   }
 
-  app.post(API + '/session', (request, reply) => {
+  if (credential) {
+    app.head(API + '/session', async (request, reply) => {
+      input(emptyRequest, request.query);
+      if (!authenticates(request)) {
+        reply.header('WWW-Authenticate', settingsRealm);
+        throw new ApiError('UNAUTHORIZED', 401);
+      }
+      return reply.code(204).send();
+    });
+  }
+
+  app.post(API + '/session', async (request, reply) => {
     authorizeWrite(request);
     input(emptyRequest, request.query);
     input(emptyRequest, request.body ?? {});
     const current = tokenFrom(request);
     const now = Date.now();
     for (const [id, session] of sessions) if (session.expires <= now) sessions.delete(id);
+    if (desktop) {
+      if (!(await desktop.isActive())) throw new ApiError('FORBIDDEN', 403);
+      if (!(current && sessions.has(current))) {
+        const proof = request.headers['x-peak-desktop-session'];
+        if (
+          !bootstrap ||
+          now >= bootstrapExpiry ||
+          typeof proof !== 'string' ||
+          !/^[\w-]{43}$/.test(proof) ||
+          !timingSafeEqual(bootstrap, hash(proof))
+        ) {
+          throw new ApiError('UNAUTHORIZED', 401);
+        }
+        bootstrap = undefined;
+      }
+    }
     if (credential && !(current && sessions.has(current)) && !authenticates(request)) {
-      reply.header('WWW-Authenticate', liveRealm);
+      reply.header('WWW-Authenticate', settingsRealm);
       throw new ApiError('UNAUTHORIZED', 401);
     }
     const token =
@@ -116,22 +151,28 @@ export function installLocalSession(
       const oldest = sessions.keys().next().value;
       if (oldest) sessions.delete(oldest);
     }
-    sessions.set(token, { permissions, expires: now + lifespan });
+    sessions.set(token, { permissions, expires: desktop ? Infinity : now + lifespan });
     reply.header(
       'Set-Cookie',
-      `${cookieName}=${token}; Path=${API}; HttpOnly; SameSite=Strict; Max-Age=${lifespan / 1000}`,
+      `${cookieName}=${token}; Path=${API}; HttpOnly; SameSite=Strict${desktop ? '' : `; Max-Age=${lifespan / 1000}`}`,
     );
     return { application: SETTINGS_APP };
   });
 
   return function requirePermission(permission: Permission) {
     return async (request: FastifyRequest) => {
-      if (permission !== 'wifi:read') authorizeWrite(request);
+      if (
+        permission !== 'wifi:read' &&
+        permission !== 'sound:read' &&
+        permission !== 'display:read'
+      )
+        authorizeWrite(request);
       const token = tokenFrom(request);
       const session = token && sessions.get(token);
       if (!session || session.expires <= Date.now()) throw new ApiError('UNAUTHORIZED', 401);
+      if (desktop && !(await desktop.isActive())) throw new ApiError('FORBIDDEN', 403);
       if (!session.permissions.has(permission)) {
-        throw new ApiError(credential ? 'READ_ONLY' : 'FORBIDDEN', 403);
+        throw new ApiError(credential || desktop ? 'READ_ONLY' : 'FORBIDDEN', 403);
       }
       return session.expires;
     };

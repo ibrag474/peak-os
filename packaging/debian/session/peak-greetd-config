@@ -1,0 +1,22 @@
+#!/bin/sh
+set -eu
+
+umask 022
+cat > /run/peak-greetd/config.toml <<'EOF'
+[terminal]
+vt = 1
+switch = true
+
+[default_session]
+command = "/usr/sbin/agreety --cmd '/usr/lib/peak-node-runtime/bin/node /usr/lib/peak-session/peak-session.mjs'"
+user = "_greetd"
+EOF
+
+if grep -Eq '(^|[[:space:]])boot=live([[:space:]]|$)' /proc/cmdline && getent passwd peak-live >/dev/null; then
+    cat >> /run/peak-greetd/config.toml <<'EOF'
+
+[initial_session]
+command = "/usr/lib/peak-node-runtime/bin/node /usr/lib/peak-session/peak-session.mjs"
+user = "peak-live"
+EOF
+fi

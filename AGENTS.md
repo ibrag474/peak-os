@@ -16,8 +16,10 @@ must work offline.
   Keep both ends synchronized with the shared contract.
 - `packages/ui` owns shared tokens and reusable React, Radix, and Lucide UI.
   Keep application logic in the owning feature.
-- `docs` owns substantive documentation. `tests/e2e` exercises the compiled
-  application in Firefox. `packaging/debian` is reserved for packaging.
+- The assembled workspace keeps substantive documentation in
+  `../new-docs/content`. `docs` holds the legacy standalone Help. `tests/e2e`
+  exercises the compiled application in Firefox. `packaging/debian` is reserved
+  for packaging.
 
 ## Implementation and design
 
@@ -45,8 +47,9 @@ must work offline.
   `npm run test:e2e` checks before finishing. Run `npm run format` as needed.
   Keep tests deterministic and independent of real hardware. Run both Python
   helper suites under `services/peakd/tests` after changing the D-Bus helpers.
-- Update the semantic HTML documentation for features, architecture, and API
-  changes. Use relative links, local assets, and static navigation that works
+- Update the relevant handbook article for features, architecture, and API
+  changes. Run `npm --prefix ../new-docs run docs:build` in the assembled
+  workspace. Use relative links, local assets, and static navigation that works
   from the filesystem without JavaScript. Keep the README short.
 - Keep changes focused. Review Git status and diffs and use conventional,
   meaningful commits. Preserve user files and history. Get explicit permission

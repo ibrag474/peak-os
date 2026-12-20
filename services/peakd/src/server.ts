@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { createApp } from './app.ts';
-import { HOST, PORT, loadConfig } from './config/config.ts';
+import { desktopSession } from './auth/desktop-session.ts';
+import { DEV_PORT, HOST, PORT, loadConfig } from './config/config.ts';
 import {
   activate,
   checkActivationHelper,
@@ -12,10 +13,11 @@ import { NetworkManagerProvider } from './modules/wifi/providers/network-manager
 try {
   if (process.getuid?.() === 0) throw new Error('peakd must run as an unprivileged user.');
   const config = loadConfig(process.env);
-  if (config.live && (process.platform !== 'linux' || !process.stderr.isTTY)) {
+  if (config.live && !config.packaged && (process.platform !== 'linux' || !process.stderr.isTTY)) {
     throw new Error('Live Wi-Fi development requires a Linux terminal.');
   }
-  const livePassword = config.live ? randomBytes(18).toString('base64url') : undefined;
+  const desktop = config.packaged ? await desktopSession() : undefined;
+  const livePassword = desktop ? undefined : randomBytes(18).toString('base64url');
   if (config.liveConnect) await checkActivationHelper();
   const provider = config.live
     ? await NetworkManagerProvider.start(undefined, {
@@ -29,6 +31,7 @@ try {
     origins: config.origins,
     assets: config.development ? 'docs' : 'all',
     livePassword,
+    desktop,
   });
   for (const signal of ['SIGINT', 'SIGTERM'] as const) {
     process.once(signal, () => {
@@ -39,9 +42,12 @@ try {
     await app.listen({ host: HOST, port: PORT });
     if (livePassword) {
       process.stderr.write(
-        `Live Wi-Fi (${config.liveProfiles ? 'saved networks' : config.liveConnect ? 'temporary connections' : 'scan and check'}${config.liveRadio ? ', system-wide radio control' : ''}) at http://${HOST}:${PORT}/\nUsername: peak\nSession password: ${livePassword}\n`,
+        `Peak OS Settings at http://${HOST}:${config.development ? DEV_PORT : PORT}/\nUsername: peak\nSession password: ${livePassword}\n`,
       );
-    } else app.log.info('Peak OS is running with simulated Wi-Fi hardware.');
+    } else if (desktop) {
+      app.log.info('Peak OS is running with NetworkManager.');
+      process.send?.('ready');
+    }
   } catch (error) {
     await app.close();
     throw error;

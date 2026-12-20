@@ -142,7 +142,11 @@ export function WifiPage({ query }: { query: string }) {
       const value = await action();
       done?.(value);
     } catch (error) {
-      report(error instanceof WifiApiError ? error.message : errorMessages.INTERNAL_ERROR);
+      if (error instanceof WifiApiError && error.code === 'BACKEND_UNAVAILABLE') {
+        report('Settings could not reach the Wi-Fi service. Try again.');
+      } else {
+        report(error instanceof WifiApiError ? error.message : errorMessages.INTERNAL_ERROR);
+      }
     } finally {
       setBusy(false);
       update();

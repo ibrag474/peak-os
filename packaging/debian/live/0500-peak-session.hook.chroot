@@ -1,0 +1,7 @@
+#!/bin/sh
+set -eu
+
+mkdir -p /etc/live/config.conf.d
+printf '%s\n' 'LIVE_USERNAME=peak-live' > /etc/live/config.conf.d/peak.conf
+systemctl enable greetd.service NetworkManager.service
+systemctl set-default graphical.target

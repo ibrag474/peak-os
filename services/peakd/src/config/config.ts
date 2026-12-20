@@ -6,7 +6,8 @@ export const DEV_PORT = 5173;
 
 export function loadConfig(env: NodeJS.ProcessEnv) {
   const development = env.PEAK_MODE === 'development';
-  const liveProfiles = env.PEAK_MODE === 'system-profiles';
+  const packaged = env.PEAK_MODE === 'desktop';
+  const liveProfiles = packaged || env.PEAK_MODE === 'system-profiles';
   const liveConnect = env.PEAK_MODE === 'system-connect' || liveProfiles;
   const live = env.PEAK_MODE === 'system' || liveConnect;
   if (env.PEAK_MODE && !development && !live) throw new Error('Unsupported PEAK_MODE.');
@@ -26,13 +27,14 @@ export function loadConfig(env: NodeJS.ProcessEnv) {
 
   return {
     development,
+    packaged,
     live,
     liveConnect,
     liveProfiles,
-    liveRadio: live && env.PEAK_WIFI_RADIO === '1',
+    liveRadio: packaged || (live && env.PEAK_WIFI_RADIO === '1'),
     origins: [
       `http://${HOST}:${PORT}`,
-      `http://localhost:${PORT}`,
+      ...(packaged ? [] : [`http://localhost:${PORT}`]),
       ...(development ? [`http://${HOST}:${DEV_PORT}`, `http://localhost:${DEV_PORT}`] : []),
     ],
     mock: {

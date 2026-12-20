@@ -1,0 +1,112 @@
+import { spawn, spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+
+const node = '/usr/lib/peak-node-runtime/bin/node';
+const desktop = '/usr/lib/peak-desktop-environment/firefox';
+const settings = 'http://127.0.0.1:3800/';
+const { XDG_RUNTIME_DIR, XDG_DATA_HOME } = process.env;
+
+if (!XDG_RUNTIME_DIR || process.getuid() === 0) {
+  throw new Error('Start Peak Desktop Environment from a local user login.');
+}
+
+const profile = join(
+  XDG_DATA_HOME || join(homedir(), '.local', 'share'),
+  'peak-desktop-environment',
+);
+await mkdir(profile, { recursive: true, mode: 0o700 });
+const runtime = await mkdtemp(join(XDG_RUNTIME_DIR, 'peak-desktop-'));
+const children = [];
+const controller = new AbortController();
+const stop = () => controller.abort();
+process.once('SIGINT', stop);
+process.once('SIGTERM', stop);
+
+function run(command, args, options) {
+  const child = spawn(command, args, options);
+  const exited = new Promise((resolve) => {
+    child.once('error', () => resolve(1));
+    child.once('exit', (code) => resolve(code ?? 1));
+  });
+  children.push({ child, exited });
+  return { child, exited };
+}
+
+async function waitForSettings(daemon) {
+  const ready = await Promise.race([
+    new Promise((resolve) =>
+      daemon.child.once('message', (message) => resolve(message === 'ready')),
+    ),
+    daemon.exited.then(() => false),
+    delay(60_000, false, { ref: false }),
+  ]);
+  if (!ready || controller.signal.aborted) throw new Error('Peak Settings could not start.');
+}
+
+try {
+  const secret = randomBytes(32).toString('base64url');
+  const tokenFile = join(runtime, 'settings-auth');
+  const socketFile = join(runtime, 'wayland-display');
+  await writeFile(tokenFile, secret, { mode: 0o600, flag: 'wx' });
+  const daemon = run(node, ['/usr/lib/peak-os/services/peakd/dist/server.js'], {
+    env: {
+      ...process.env,
+      PEAK_MODE: 'desktop',
+      PEAK_WIFI_PROVIDER: 'network-manager',
+      PEAK_WAYLAND_SOCKET_FILE: socketFile,
+    },
+    stdio: ['pipe', 'inherit', 'inherit', 'ipc'],
+  });
+  daemon.child.stdin.on('error', () => stop());
+  daemon.child.stdin.end(secret);
+  await waitForSettings(daemon);
+  const virtual = spawnSync('/usr/bin/systemd-detect-virt', ['--quiet', '--vm']).status === 0;
+  const cage = run(
+    '/usr/bin/cage',
+    [
+      '-s',
+      '--',
+      '/usr/lib/peak-session/peak-cage-client',
+      socketFile,
+      desktop,
+      '--no-remote',
+      '--profile',
+      profile,
+      '--kiosk',
+      settings,
+    ],
+    {
+      env: {
+        ...process.env,
+        ...(virtual ? { WLR_RENDERER: 'pixman' } : {}),
+        MOZ_ENABLE_WAYLAND: '1',
+        PEAK_DESKTOP_SESSION_FILE: tokenFile,
+      },
+      stdio: 'inherit',
+    },
+  );
+  process.exitCode = await Promise.race([
+    cage.exited,
+    daemon.exited.then(() => 1),
+    new Promise((resolve) =>
+      controller.signal.addEventListener('abort', () => resolve(0), { once: true }),
+    ),
+  ]);
+} catch (error) {
+  if (!controller.signal.aborted) {
+    console.error(error.message);
+    process.exitCode = 1;
+  }
+} finally {
+  for (const { child } of children.reverse()) child.kill();
+  const timeout = setTimeout(() => {
+    for (const { child } of children) child.kill('SIGKILL');
+  }, 3000);
+  await Promise.all(children.map(({ exited }) => exited));
+  clearTimeout(timeout);
+  await rm(runtime, { recursive: true, force: true });
+}

@@ -1,12 +1,13 @@
+import { existsSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { test } from './settings-test.js';
 
-test('renders documentation pages from peakd and navigates to the Wi-Fi API', async ({ page }) => {
-  await page.goto('/');
-  await page.getByRole('link', { name: 'Documentation' }).click();
+const handbook = resolve('../new-docs/index.html');
+
+test('renders legacy documentation links from peakd', async ({ page }) => {
   const paths = [
-    'index.html',
     'getting-started.html',
     'architecture.html',
     'development.html',
@@ -26,11 +27,30 @@ test('renders documentation pages from peakd and navigates to the Wi-Fi API', as
   await expect(page.getByRole('button', { name: 'Copy code' }).first()).toBeVisible();
 });
 
+test('opens the handbook from Settings and searches across projects', async ({ page }) => {
+  test.skip(!existsSync(handbook), 'Requires the assembled PeakOS workspace');
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Documentation' }).click();
+  await expect(
+    page.getByRole('heading', { name: 'Peak OS documentation', level: 1 }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Search documentation' }).click();
+  await page.getByRole('searchbox').fill('quick-access bookmarks');
+  await page.getByRole('dialog').getByRole('link').first().click();
+  await expect(page).toHaveURL(/#custom-dock--quick-access$/);
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(
+    page.getByRole('navigation', { name: 'Documentation' }).getByText('The custom dock'),
+  ).toHaveAttribute('aria-current', 'location');
+});
+
 test('reads and navigates local docs offline without JavaScript', async ({ browser }) => {
   const context = await browser.newContext({ offline: true, javaScriptEnabled: false });
   try {
     const page = await context.newPage();
-    await page.goto(pathToFileURL(resolve('docs/index.html')).href);
+    await page.goto(
+      pathToFileURL(existsSync(handbook) ? handbook : resolve('docs/index.html')).href,
+    );
     await expect(page.getByRole('heading', { name: 'Peak OS documentation' })).toBeVisible();
     await page
       .getByRole('navigation', { name: 'Documentation' })

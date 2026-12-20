@@ -12,7 +12,8 @@ export default defineConfig({
   projects: [{ name: 'Firefox', use: { ...devices['Desktop Firefox'] } }],
   webServer: {
     command: 'npm run build && npm run start',
-    url: 'http://127.0.0.1:3800/',
+    wait: { stderr: /Session password: (?<peak_e2e_password>[\w-]+)\r?\n/ },
+    stderr: 'ignore',
     timeout: 120000,
     reuseExistingServer: false,
   },

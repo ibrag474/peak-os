@@ -92,7 +92,10 @@ export function Dialog({
               event.preventDefault();
               if (previous.current?.isConnected && !previous.current.hasAttribute('disabled'))
                 previous.current.focus();
-              else document.querySelector<HTMLElement>('main h1')?.focus();
+              else
+                Array.from(document.querySelectorAll<HTMLElement>('main h1'))
+                  .find((heading) => heading.getClientRects().length > 0)
+                  ?.focus();
             }}
             onPointerDownOutside={(event) => event.preventDefault()}
           >
