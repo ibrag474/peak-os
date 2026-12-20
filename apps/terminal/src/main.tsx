@@ -19,24 +19,7 @@ const encoder = new TextEncoder();
 
 function TerminalApp() {
   const host = useRef<HTMLDivElement>(null);
-  const terminal = useRef<Terminal | null>(null);
-  const connection = useRef<WebSocket | null>(null);
-  const request = useRef<AbortController | null>(null);
-  const enabled = useRef(false);
-  const [status, setStatus] = useState('Ready to start');
-  const [state, setState] = useState<'idle' | 'connecting' | 'running' | 'ended'>('idle');
-
-  async function copySelection() {
-    const selection = terminal.current?.getSelection();
-    if (selection) await navigator.clipboard.writeText(selection);
-    terminal.current?.focus();
-  }
-
-  async function pasteClipboard() {
-    const value = await navigator.clipboard.readText();
-    terminal.current?.paste(value);
-    terminal.current?.focus();
-  }
+  const [status, setStatus] = useState('Connecting to Terminal…');
 
   useEffect(() => {
     const container = host.current;
@@ -58,7 +41,17 @@ function TerminalApp() {
     const fit = new FitAddon();
     emulator.loadAddon(fit);
     emulator.open(container);
-    terminal.current = emulator;
+    emulator.attachCustomKeyEventHandler((event) => {
+      if (!event.ctrlKey || event.shiftKey || event.altKey || event.metaKey) return true;
+      const key = event.key.toLowerCase();
+      // Let the browser dispatch xterm's clipboard events. Without a selection, Ctrl+C sends ETX.
+      return key !== 'v' && (key !== 'c' || !emulator.hasSelection());
+    });
+
+    const controller = new AbortController();
+    let connection: WebSocket | null = null;
+    let enabled = false;
+
     function resize() {
       const size = fit.proposeDimensions();
       if (size) emulator.resize(Math.min(size.cols, 500), Math.min(size.rows, 300));
@@ -70,8 +63,8 @@ function TerminalApp() {
     });
     observer.observe(container.parentElement ?? container);
     function writeInput(bytes: Uint8Array) {
-      const socket = connection.current;
-      if (!enabled.current || socket?.readyState !== WebSocket.OPEN) return;
+      const socket = connection;
+      if (!enabled || socket?.readyState !== WebSocket.OPEN) return;
       if (socket.bufferedAmount + bytes.byteLength > 1024 * 1024) {
         setStatus('Paste is too large for the Terminal connection.');
         return;
@@ -85,17 +78,79 @@ function TerminalApp() {
       writeInput(Uint8Array.from(value, (character) => character.charCodeAt(0))),
     );
     const subscription = emulator.onResize(({ cols, rows }) => {
-      const socket = connection.current;
-      if (enabled.current && socket?.readyState === WebSocket.OPEN) {
-        socket.send(JSON.stringify({ type: 'resize', cols, rows }));
+      if (enabled && connection?.readyState === WebSocket.OPEN) {
+        connection.send(JSON.stringify({ type: 'resize', cols, rows }));
       }
     });
+
+    async function start() {
+      try {
+        const socket = await connectTerminal(controller.signal);
+        if (controller.signal.aborted) {
+          socket.close();
+          return;
+        }
+        connection = socket;
+        let totalBytes = 0;
+        let result: string | undefined;
+        socket.onopen = () => {
+          socket.send(JSON.stringify({ type: 'open', cols: emulator.cols, rows: emulator.rows }));
+        };
+        socket.onmessage = ({ data }: MessageEvent<unknown>) => {
+          if (connection !== socket) return;
+          if (data instanceof ArrayBuffer) {
+            emulator.write(new Uint8Array(data), () => {
+              totalBytes += data.byteLength;
+              if (socket.readyState === WebSocket.OPEN) {
+                socket.send(JSON.stringify({ type: 'ack', totalBytes }));
+              }
+            });
+            return;
+          }
+          try {
+            const event = terminalEvent.parse(JSON.parse(String(data)));
+            if (event.type === 'ready') {
+              enabled = true;
+              socket.send(
+                JSON.stringify({ type: 'resize', cols: emulator.cols, rows: emulator.rows }),
+              );
+              setStatus('Shell running');
+              emulator.focus();
+            } else {
+              enabled = false;
+              result =
+                event.type === 'exit'
+                  ? event.signal
+                    ? `Shell ended with signal ${event.signal}.`
+                    : `Shell exited with status ${event.code ?? 0}.`
+                  : errorMessages[event.code];
+            }
+          } catch {
+            result = 'The Terminal connection received an invalid response.';
+            socket.close();
+          }
+        };
+        socket.onclose = () => {
+          if (connection !== socket) return;
+          connection = null;
+          enabled = false;
+          setStatus(result ?? 'Terminal disconnected.');
+        };
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          setStatus(error instanceof Error ? error.message : 'Terminal could not connect.');
+        }
+      }
+    }
+
     function disconnect() {
-      enabled.current = false;
-      request.current?.abort();
-      connection.current?.close();
+      enabled = false;
+      controller.abort();
+      connection?.close();
+      connection = null;
     }
     window.addEventListener('pagehide', disconnect);
+    void start();
     return () => {
       window.removeEventListener('pagehide', disconnect);
       disconnect();
@@ -104,113 +159,15 @@ function TerminalApp() {
       data.dispose();
       binary.dispose();
       subscription.dispose();
-      terminal.current = null;
       emulator.dispose();
     };
   }, []);
 
-  async function start() {
-    const emulator = terminal.current;
-    if (!emulator || request.current || connection.current) return;
-    const controller = new AbortController();
-    request.current = controller;
-    setState('connecting');
-    setStatus('Connecting to Terminal…');
-    emulator.reset();
-    try {
-      const socket = await connectTerminal(controller.signal);
-      connection.current = socket;
-      let totalBytes = 0;
-      let result: string | undefined;
-      socket.onopen = () => {
-        socket.send(JSON.stringify({ type: 'open', cols: emulator.cols, rows: emulator.rows }));
-      };
-      socket.onmessage = ({ data }: MessageEvent<unknown>) => {
-        if (connection.current !== socket) return;
-        if (data instanceof ArrayBuffer) {
-          emulator.write(new Uint8Array(data), () => {
-            totalBytes += data.byteLength;
-            if (socket.readyState === WebSocket.OPEN) {
-              socket.send(JSON.stringify({ type: 'ack', totalBytes }));
-            }
-          });
-          return;
-        }
-        try {
-          const event = terminalEvent.parse(JSON.parse(String(data)));
-          if (event.type === 'ready') {
-            enabled.current = true;
-            socket.send(
-              JSON.stringify({ type: 'resize', cols: emulator.cols, rows: emulator.rows }),
-            );
-            setState('running');
-            setStatus('Shell running');
-            emulator.focus();
-          } else {
-            enabled.current = false;
-            result =
-              event.type === 'exit'
-                ? event.signal
-                  ? `Shell ended with signal ${event.signal}.`
-                  : `Shell exited with status ${event.code ?? 0}.`
-                : errorMessages[event.code];
-          }
-        } catch {
-          result = 'The Terminal connection received an invalid response.';
-          socket.close();
-        }
-      };
-      socket.onclose = () => {
-        if (connection.current !== socket) return;
-        connection.current = null;
-        enabled.current = false;
-        setState('ended');
-        setStatus(result ?? 'Terminal disconnected.');
-      };
-    } catch (error) {
-      if (!controller.signal.aborted) {
-        setState('ended');
-        setStatus(error instanceof Error ? error.message : 'Terminal could not connect.');
-      }
-    } finally {
-      request.current = null;
-    }
-  }
-
   return (
     <main>
       <header>
-        <div>
-          <h1>Terminal</h1>
-          <p role="status">{status}</p>
-        </div>
-        <div className="actions">
-          <button
-            type="button"
-            onClick={() =>
-              void copySelection().catch(() => setStatus('Clipboard access was denied.'))
-            }
-          >
-            Copy
-          </button>
-          <button
-            type="button"
-            disabled={state !== 'running'}
-            onClick={() =>
-              void pasteClipboard().catch(() => setStatus('Clipboard access was denied.'))
-            }
-          >
-            Paste
-          </button>
-          <button
-            type="button"
-            className="primary"
-            disabled={state === 'connecting' || state === 'running'}
-            onClick={() => void start()}
-          >
-            {state === 'ended' ? 'New shell' : 'Start shell'}
-          </button>
-        </div>
+        <h1>Terminal</h1>
+        <p role="status">{status}</p>
       </header>
       <div className="console" role="region" aria-label="Linux console">
         <div className="emulator" ref={host} />
