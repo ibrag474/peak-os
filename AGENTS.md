@@ -1,5 +1,12 @@
 # Peak OS development instructions
 
+## Investigation requests
+
+When the user asks to investigate, treat the task as read-only unless they also
+explicitly ask for changes. Inspect the available evidence and report findings,
+verification limits, and any proposed fix. Do not edit repository files or apply
+a fix without that explicit request.
+
 Peak OS targets a minimal Debian installation that boots into customized
 Firefox without a traditional desktop environment. Develop on Linux Mint
 using Firefox, Node.js 26 LTS, npm, and Git. Essential applications and Help

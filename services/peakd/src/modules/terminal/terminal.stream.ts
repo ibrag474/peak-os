@@ -78,6 +78,8 @@ export function relayTerminal(
   browser.on('message', (data, binary) => {
     if (closed) return;
     if (backend) {
+      // The browser can still acknowledge final output while the backend closes.
+      if (connected && backend.readyState !== WebSocket.OPEN) return;
       forward(backend, data, binary);
       return;
     }

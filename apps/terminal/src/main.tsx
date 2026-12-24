@@ -19,7 +19,7 @@ const encoder = new TextEncoder();
 
 function TerminalApp() {
   const host = useRef<HTMLDivElement>(null);
-  const [status, setStatus] = useState('Connecting to Terminal…');
+  const [status, setStatus] = useState<string | null>('Connecting to Terminal…');
 
   useEffect(() => {
     const container = host.current;
@@ -93,6 +93,7 @@ function TerminalApp() {
         connection = socket;
         let totalBytes = 0;
         let result: string | undefined;
+        let closeOnExit = false;
         socket.onopen = () => {
           socket.send(JSON.stringify({ type: 'open', cols: emulator.cols, rows: emulator.rows }));
         };
@@ -114,10 +115,11 @@ function TerminalApp() {
               socket.send(
                 JSON.stringify({ type: 'resize', cols: emulator.cols, rows: emulator.rows }),
               );
-              setStatus('Shell running');
+              setStatus(null);
               emulator.focus();
             } else {
               enabled = false;
+              closeOnExit = event.type === 'exit' && event.code !== null && event.signal === null;
               result =
                 event.type === 'exit'
                   ? event.signal
@@ -126,6 +128,7 @@ function TerminalApp() {
                   : errorMessages[event.code];
             }
           } catch {
+            closeOnExit = false;
             result = 'The Terminal connection received an invalid response.';
             socket.close();
           }
@@ -135,6 +138,9 @@ function TerminalApp() {
           connection = null;
           enabled = false;
           setStatus(result ?? 'Terminal disconnected.');
+          if (closeOnExit) {
+            document.dispatchEvent(new Event('PeakApp:Close', { bubbles: true }));
+          }
         };
       } catch (error) {
         if (!controller.signal.aborted) {
@@ -164,14 +170,13 @@ function TerminalApp() {
   }, []);
 
   return (
-    <main>
-      <header>
-        <h1>Terminal</h1>
-        <p role="status">{status}</p>
-      </header>
+    <main aria-label="Terminal">
       <div className="console" role="region" aria-label="Linux console">
         <div className="emulator" ref={host} />
       </div>
+      <p className="terminal-status" role="status">
+        {status}
+      </p>
     </main>
   );
 }
